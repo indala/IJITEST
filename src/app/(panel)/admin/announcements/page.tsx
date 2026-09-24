@@ -1,4 +1,4 @@
-import AnnouncementsManager from "./AnnouncementsManager";
+import AnnouncementsManager from "@/features/announcements/components/AnnouncementsManager";
 
 export const metadata = {
     title: "Announcements & Notices | Admin Panel | IJITEST",
