@@ -493,11 +493,18 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                                                 </a>
                                                             </Button>
                                                         </div>
-                                                        <Button asChild variant="ghost" className="w-full h-9 gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold tracking-widest border border-amber-500/20 rounded-xl cursor-pointer">
-                                                            <a href={`/api/export/doaj/${submission.paperId}`} download={`doaj-${submission.paperId}.xml`}>
-                                                                <Download className="w-3 h-3" /> DOAJ 0.2 XML
-                                                            </a>
-                                                        </Button>
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            <Button asChild variant="ghost" className="h-9 gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold tracking-widest border border-amber-500/20 rounded-xl cursor-pointer">
+                                                                <a href={`/api/export/doaj/${submission.paperId}`} download={`doaj-${submission.paperId}.xml`}>
+                                                                    <Download className="w-3 h-3" /> DOAJ 0.2 XML
+                                                                </a>
+                                                            </Button>
+                                                            <Button asChild variant="ghost" className="h-9 gap-1.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold tracking-widest border border-sky-500/20 rounded-xl cursor-pointer">
+                                                                <a href={`/api/export/ici/${submission.paperId}`} download={`ici-${submission.paperId}.xml`}>
+                                                                    <Download className="w-3 h-3" /> ICI XML
+                                                                </a>
+                                                            </Button>
+                                                        </div>
                                                         {role === 'admin' && <RebrandPdfButton submissionId={submission.id} />}
                                                     </div>
                                                 </CardContent>

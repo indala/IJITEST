@@ -231,14 +231,6 @@ export const INDEXING_PARTNERS = [
         verified: true
     },
     {
-        name: "DOAJ",
-        Component: DoajLogo,
-        category: "Directory of Open Access Journals",
-        status: "Evaluation In Progress",
-        link: "https://doaj.org",
-        verified: false
-    },
-    {
         name: "CiteFactor",
         Component: CiteFactorLogo,
         category: "Academic Scientific Journals",

@@ -8,7 +8,6 @@ import {
     GoogleScholarLogo,
     ZenodoLogo,
     CiteSeerXLogo,
-    DoajLogo,
     CiteFactorLogo,
     SjifLogo,
     OpenAireLogo,
@@ -61,14 +60,6 @@ const indexingAgencies = [
         status: "Metadata Disclosed",
         isVerified: true,
         Component: CiteSeerXLogo,
-    },
-    {
-        name: "DOAJ",
-        role: "Open Access Directory",
-        status: "Under Evaluation",
-        isVerified: false,
-        link: "https://doaj.org",
-        Component: DoajLogo,
     },
     {
         name: "CiteFactor",

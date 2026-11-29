@@ -470,7 +470,7 @@ export default function EmailTemplatesManager() {
         daysOverdue: "3",
         days: "3",
         originalSubject: "Query regarding indexed journals",
-        replyContent: "Thank you for reaching out. IJITEST is actively indexed with Google Scholar, Crossref, and DOAJ.",
+        replyContent: "Thank you for reaching out. IJITEST is actively indexed with Google Scholar and Crossref.",
         originalMessage: "Could you please confirm the current indexing status and APC rates?",
         date: "September 9, 2026",
         staffName: "Editorial Office",
