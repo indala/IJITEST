@@ -530,6 +530,15 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
                                                         DOAJ XML
                                                     </a>
                                                     <span className="w-1 h-1 rounded-full bg-border" />
+                                                    <a
+                                                        href={`/api/export/ici/issue/${v.id}`}
+                                                        download
+                                                        title="Download Index Copernicus (ICI) XML batch import for this issue"
+                                                        className="text-label text-sky-600 hover:underline font-medium cursor-pointer"
+                                                    >
+                                                        ICI XML
+                                                    </a>
+                                                    <span className="w-1 h-1 rounded-full bg-border" />
                                                 </>
                                             )}
                                             <button onClick={() => setShowEditModal(v)} className="text-label text-primary hover:underline font-medium cursor-pointer">Edit</button>

@@ -3,7 +3,6 @@ export { default as RoadmapSection } from "./components/RoadmapSection";
 export {
     NowIndexingGrid,
     CrossrefLogo,
-    DoajLogo,
     GoogleScholarLogo,
     IssnLogo,
     ZenodoLogo,
