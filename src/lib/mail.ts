@@ -1,5 +1,6 @@
 import 'server-only'
 import nodemailer from 'nodemailer';
+import { sanitizeEmailHtml } from '@/lib/html-sanitizer';
 import type { StaffRole } from '@/db/types';
 import { generatePaymentToken } from '@/lib/payment-token';
 
@@ -45,7 +46,7 @@ export async function sendEmail({ to, subject, text, html, attachments }: SendEm
             to,
             subject,
             text,
-            html,
+            html: html ? sanitizeEmailHtml(html) : undefined,
             attachments,
         });
 
