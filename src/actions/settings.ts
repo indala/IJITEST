@@ -10,6 +10,7 @@ import {
 import { type ActionResponse, actionSuccess, actionError, serverError } from "@/lib/action-response";
 import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag, cacheLife, cacheTag } from "next/cache";
+import { cleanIssnNumber } from "@/lib/utils";
 import { uploadFileToStorage, getStorageStats } from "@/lib/fs-utils";
 import { getAggregatedCounterMetrics, getSushiStatus } from "@/lib/sushi";
 import { CACHE_TAGS } from "@/lib/cache-tags";
@@ -87,10 +88,7 @@ export async function updateSettings(formData: FormData): Promise<ActionResponse
             } else {
                 let stringVal = String(value ?? "");
                 if (key === 'issnNumber') {
-                    stringVal = stringVal
-                        .replace(/^(e-?issn:\s*)/i, '')
-                        .replace(/\s*\(online\)/i, '')
-                        .trim();
+                    stringVal = cleanIssnNumber(stringVal);
                 }
                 resolvedEntries.push([key, stringVal]);
             }
@@ -123,10 +121,7 @@ export async function updateSingleSetting(key: string, value: string): Promise<A
 
         let stringVal = String(value ?? "").trim();
         if (key === 'issnNumber') {
-            stringVal = stringVal
-                .replace(/^(e-?issn:\s*)/i, '')
-                .replace(/\s*\(online\)/i, '')
-                .trim();
+            stringVal = cleanIssnNumber(stringVal);
         }
 
         await upsertSetting(key, stringVal);
@@ -137,7 +132,7 @@ export async function updateSingleSetting(key: string, value: string): Promise<A
 
         return actionSuccess({ key, value: stringVal });
     } catch (error) {
-        console.error(`Update Single Setting [${key}] Error:`, error);
+        console.error("Update Single Setting Error:", key, error);
         return serverError(error, `update setting ${key}`);
     }
 }
@@ -173,7 +168,7 @@ export async function uploadSettingFile(key: string, formData: FormData): Promis
 
         return actionSuccess({ key, fileUrl });
     } catch (error) {
-        console.error(`Upload Setting File [${key}] Error:`, error);
+        console.error("Upload Setting File Error:", key, error);
         return serverError(error, `upload file for ${key}`);
     }
 }

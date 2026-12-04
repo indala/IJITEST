@@ -58,5 +58,5 @@ test("renderBrandedEmail wraps content in responsive email boilerplate", () => {
     assert.ok(email.includes("<!DOCTYPE html>"));
     assert.ok(email.includes("Editorial Acceptance"));
     assert.ok(email.includes("View Dashboard"));
-    assert.ok(email.includes("https://ijitest.org/author"));
+    assert.ok(email.includes('href="https://ijitest.org/author"'));
 });

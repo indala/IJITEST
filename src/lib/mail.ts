@@ -79,7 +79,7 @@ export async function sendEmailWithRetry(props: SendEmailProps, context?: string
             console.warn("[Email Retry " + label + "] attempt " + attempt + "/3 failed, retrying in " + delay + "ms");
             await new Promise(r => setTimeout(r, delay));
         } else {
-            console.error("[Email permanently failed " + label + "]", result.error);
+            console.error("[Email permanently failed]", label, result.error);
         }
     }
 }
@@ -90,6 +90,8 @@ import {
     formatEmailBodyToHtml,
     renderBrandedEmail,
     emailManuscriptCard,
+    escapeHtml,
+    sanitizeEmailHref,
 } from './email-layout';
 
 export {
@@ -486,7 +488,8 @@ export const emailTemplates = {
     ) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
         const token = generatePaymentToken(paperId, authorEmail);
-        const paymentUrl = `${baseUrl}/payment/${paperId}?token=${token}&email=${encodeURIComponent(authorEmail)}`;
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}?token=${encodeURIComponent(token)}&email=${encodeURIComponent(authorEmail)}`;
+        const safePaymentHref = sanitizeEmailHref(paymentUrl);
         const currencySymbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : `${currency} `);
         const formattedAmount = `${currencySymbol}${amount}`;
 
@@ -501,7 +504,7 @@ export const emailTemplates = {
         </h2>
     </div>
     
-    <p>Dear <strong>${authorName}</strong>,</p>
+    <p>Dear <strong>${escapeHtml(authorName)}</strong>,</p>
     <p>
         ${isResend 
             ? `This is an official reminder regarding the pending Article Processing Charge (APC) for your accepted manuscript:` 
@@ -509,10 +512,10 @@ export const emailTemplates = {
     </p>
 
     <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid ${isResend ? '#d97706' : '#0f766e'}; padding: 16px; margin: 20px 0; border-radius: 6px;">
-        <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Manuscript ID:</strong> <span style="font-family: monospace; color: #0f766e; font-weight: bold;">${paperId}</span></p>
-        <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Title:</strong> ${paperTitle}</p>
+        <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Manuscript ID:</strong> <span style="font-family: monospace; color: #0f766e; font-weight: bold;">${escapeHtml(paperId)}</span></p>
+        <p style="margin: 0 0 8px 0; font-size: 14px;"><strong>Title:</strong> ${escapeHtml(paperTitle)}</p>
         <p style="margin: 0; font-size: 15px; font-weight: bold; color: #0f172a;">
-            <strong>Total Amount Due:</strong> ${formattedAmount} (${currency})
+            <strong>Total Amount Due:</strong> ${escapeHtml(formattedAmount)} (${escapeHtml(currency)})
         </p>
     </div>
 
@@ -521,14 +524,14 @@ export const emailTemplates = {
     </p>
 
     <div style="text-align: center; margin: 24px 0;">
-        <a href="${paymentUrl}" style="background-color: #0f766e; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 15px; display: inline-block;">
+        <a href="${safePaymentHref}" style="background-color: #0f766e; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 15px; display: inline-block;">
             Complete APC Payment &rarr;
         </a>
     </div>
 
     <p style="font-size: 12px; color: #64748b; margin-top: 24px; word-break: break-all;">
         Or access directly via this secure authenticated link:<br/>
-        <a href="${paymentUrl}" style="color: #0284c7;">${paymentUrl}</a>
+        <a href="${safePaymentHref}" style="color: #0284c7;">${escapeHtml(paymentUrl)}</a>
     </p>
 
     <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />

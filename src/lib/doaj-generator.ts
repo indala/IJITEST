@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author } from "@/db/types";
 import { escapeXml } from "@/lib/crossref-generator";
 
@@ -100,7 +101,7 @@ ${affList.map((affName, idx) => `      <affiliationName affiliationId="${idx}">$
             : '';
 
         // Abstract
-        const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+        const cleanAbstract = stripHtmlTags(paper.abstract || '');
         const abstractXml = cleanAbstract
             ? `\n    <abstract language="eng">${escapeXml(cleanAbstract)}</abstract>`
             : '';

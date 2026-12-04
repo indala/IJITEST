@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author } from "@/db/types";
 
 /**
@@ -126,7 +127,7 @@ export function generateCrossRefXml({
         }).join('\n');
 
         // Abstract
-        const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+        const cleanAbstract = stripHtmlTags(paper.abstract || '');
         const abstractXml = cleanAbstract
             ? `\n        <jats:abstract xml:lang="en">
           <jats:p>${escapeXml(cleanAbstract)}</jats:p>

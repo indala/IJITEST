@@ -228,7 +228,7 @@ export async function depositToCrossref(
         try {
             await rebrandPublishedPaperWithDoi(submissionId, normalizedDoi);
         } catch (error) {
-            console.error(`Branding PDF with DOI ${normalizedDoi} failed:`, error);
+            console.error("Branding PDF with DOI failed:", normalizedDoi, error);
         }
 
         // Prepare multipart form data

@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author } from "@/db/types";
 import { escapeXml, splitAuthorName } from "@/lib/crossref-generator";
 
@@ -131,7 +132,7 @@ ${rawKeywords.map(k => `        <kwd>${escapeXml(k)}</kwd>`).join('\n')}
         : '';
 
     // Abstract
-    const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+    const cleanAbstract = stripHtmlTags(paper.abstract || '');
 
     // Author string for copyright
     const authorString = rawAuthors.map(a => a.name).join(', ') || 'IJITEST Authors';

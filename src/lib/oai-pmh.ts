@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import { escapeXml } from "@/lib/crossref-generator";
 import type { PublishedPaperUI, Issue } from "@/db/types";
 import { generateJatsXml } from "@/lib/jats-generator";
@@ -187,7 +188,7 @@ export function renderPaperDublinCore(
         .filter(Boolean);
     const subjectsXml = subjects.map(s => `        <dc:subject>${escapeXml(s)}</dc:subject>`).join('\n');
 
-    const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+    const cleanAbstract = stripHtmlTags(paper.abstract || '');
 
     return `      <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
                  xmlns:dc="http://purl.org/dc/elements/1.1/"

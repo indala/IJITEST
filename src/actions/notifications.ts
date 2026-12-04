@@ -226,7 +226,7 @@ export async function createNotification({
                             .catch((err: unknown) => {
                                 const pushErr = err as { statusCode?: number; message?: string };
                                 if (pushErr?.statusCode === 410 || pushErr?.statusCode === 404) {
-                                    console.log(`Deleting expired push subscription for user ${userId}:`, sub.endpoint);
+                                    console.log("Deleting expired push subscription for user:", userId, sub.endpoint);
                                     db.delete(pushSubscriptions)
                                         .where(eq(pushSubscriptions.id, sub.id))
                                         .catch((dbErr: unknown) => console.error("Failed to delete expired push subscription:", dbErr));

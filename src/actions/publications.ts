@@ -19,7 +19,7 @@ import {
     actionError,
     serverError
 } from "@/lib/action-response";
-import { eq, and, sql, desc, inArray, asc } from "drizzle-orm";
+import { eq, and, ne, sql, desc, inArray, asc } from "drizzle-orm";
 import { revalidatePath, updateTag, cacheLife, cacheTag } from "next/cache";
 import { purgeCacheTags, purgePublicationRoutes } from "@/lib/cache-invalidation";
 import { getSettingsData } from "./settings";
@@ -166,18 +166,43 @@ export async function getLatestPublishedIssue(): Promise<ActionResponse<Issue>> 
 }
 
 /**
- * Calculate the next start and end page for a manuscript in an issue
+ * Get the highest endPage across all publications in a volume.
+ */
+async function getVolumeLastPage(volumeNumber: number, excludeSubmissionId?: number): Promise<number> {
+    const conditions = [eq(volumesIssues.volumeNumber, volumeNumber)];
+    if (excludeSubmissionId !== undefined) {
+        conditions.push(ne(publications.submissionId, excludeSubmissionId));
+    }
+
+    const [maxPageRow] = await db
+        .select({
+            lastPage: sql<number>`MAX(${publications.endPage})`
+        })
+        .from(publications)
+        .innerJoin(volumesIssues, eq(publications.issueId, volumesIssues.id))
+        .where(and(...conditions));
+
+    return maxPageRow?.lastPage || 0;
+}
+
+/**
+ * Calculate the next start and end page for a manuscript based on its volume's continuous pagination
  */
 export async function getIssueNextPages(
     issueId: number,
     submissionId?: number
 ): Promise<ActionResponse<{ startPage: number; endPage: number; pageCount: number; previousEndPage: number }>> {
     try {
-        const [maxPageRow] = await db.select({
-            lastPage: sql<number>`MAX(${publications.endPage})`
-        }).from(publications).where(eq(publications.issueId, issueId));
+        const [issue] = await db
+            .select({ volumeNumber: volumesIssues.volumeNumber })
+            .from(volumesIssues)
+            .where(eq(volumesIssues.id, issueId));
 
-        const previousEndPage = maxPageRow?.lastPage || 0;
+        if (!issue) {
+            return actionError("Target publication cycle not found.");
+        }
+
+        const previousEndPage = await getVolumeLastPage(issue.volumeNumber, submissionId);
         const startPage = previousEndPage + 1;
         let pageCount = 1;
 
@@ -255,16 +280,12 @@ export async function assignPaperToIssue(
         const isIssuePublished = issue.status === 'published';
         const settings = await getSettingsData();
 
-        // 4. Auto-Page Numbering Logic (outside transaction)
+        // 4. Auto-Page Numbering Logic (continuous across the volume, outside transaction)
         let finalStartPage = startPage;
         let finalEndPage = endPage;
 
         if (finalStartPage === undefined || finalEndPage === undefined) {
-            const [maxPageRow] = await db.select({
-                lastPage: sql<number>`MAX(${publications.endPage})`
-            }).from(publications).where(eq(publications.issueId, issueId));
-
-            const lastPage = maxPageRow?.lastPage || 0;
+            const lastPage = await getVolumeLastPage(issue.volumeNumber, submissionId);
             if (finalStartPage === undefined) finalStartPage = lastPage + 1;
             const startNum = finalStartPage as number;
             if (finalEndPage === undefined) {
