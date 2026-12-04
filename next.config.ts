@@ -62,7 +62,7 @@ const nextConfig: NextConfig = {
     },
     workerThreads: true,
     cpus: 1,
-    useTypeScriptCli: false,
+    useTypeScriptCli: true,
     webpackBuildWorker: false,
   },
   logging: process.env.NODE_ENV !== "production"

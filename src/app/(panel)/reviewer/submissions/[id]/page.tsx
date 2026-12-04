@@ -1,6 +1,5 @@
 import { getSubmissionById } from "@/actions/submissions";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import {
     History,
     FileText,
@@ -34,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ReviewerSubmissionView({ params }: { params: Promise<SubmissionIdParam> }) {
     const { id: idStr } = await params;
     const id = parseInt(idStr);
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     const user = session?.user;
 
     if (!user || user.role !== 'reviewer' && user.role !== 'admin' && user.role !== 'editor') {

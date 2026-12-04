@@ -2,8 +2,7 @@ import { Suspense } from 'react';
 import { TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { db } from '@/lib/db';
 import * as schema from "@/db/schema";
 import { eq, desc, sql, count, and } from "drizzle-orm";
@@ -184,7 +183,7 @@ export default function EditorDashboard() {
 }
 
 async function EditorDashboardContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
         redirect('/login');
     }

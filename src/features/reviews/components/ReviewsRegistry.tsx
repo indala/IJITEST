@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, Suspense, startTransition, useTransition } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import { useSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
@@ -11,6 +11,7 @@ import { useActiveReviews, useUnassignedPapers, reviewKeys, reviewQueryOptions }
 import type { ReviewAssignment } from '@/features/reviews';
 import { useUsers } from '@/features/users';
 import { type UserRole } from "@/db/types";
+import { isUserRole } from "@/lib/auth-role";
 import { decideSubmission, autoSyncManuscriptToPdf, requestResubmissionWithComments } from '@/actions/submissions';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { assignReviewer, submitReview } from '@/actions/reviews';
@@ -23,9 +24,12 @@ import { ReviewsFilterBar } from './ReviewsFilterBar';
 export type ReviewsRegistryRole = Extract<UserRole, 'admin' | 'editor' | 'reviewer'>;
 
 export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
-    const { data: session } = useSession();
+    const { data: session } = authClient.useSession();
     const searchParams = useSearchParams();
-    const reviewerId = role === 'reviewer' ? (session?.user as { id?: string })?.id : undefined;
+    const sessionUser = session?.user && isUserRole(session.user.role)
+        ? { ...session.user, role: session.user.role }
+        : undefined;
+    const reviewerId = role === 'reviewer' ? sessionUser?.id : undefined;
     const assignIdFromUrl = searchParams.get('assign');
 
     const { data: reviews = [], isLoading: loadingReviews, refetch: refetchReviews } = useActiveReviews(reviewerId);
@@ -314,7 +318,7 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
                             <ReviewItemCard
                                 key={item.id}
                                 item={item}
-                                user={session?.user}
+                                user={sessionUser}
                                 isInternalStaff={isInternalStaff}
                                 onAccept={handleAccept}
                                 onReject={handleReject}

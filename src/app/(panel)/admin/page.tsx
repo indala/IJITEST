@@ -2,8 +2,7 @@ import { Suspense } from 'react';
 import { TrendingUp, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { db } from '@/lib/db';
 import {
     submissions,
@@ -197,7 +196,7 @@ export default function AdminDashboard() {
 }
 
 async function AdminDashboardContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || session.user.role !== 'admin') {
         redirect("/login");
     }

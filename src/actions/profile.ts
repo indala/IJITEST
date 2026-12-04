@@ -17,8 +17,7 @@ import { eq, sql, and, desc, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { safeDeleteFile, uploadFileToStorage } from "@/lib/fs-utils";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { type ProfileData, type UserRole } from "@/db/types";
 import { type ActionResponse, actionSuccess, actionError, serverError } from "@/lib/action-response";
 import { insertProfileSchema } from "@/db/validation";
@@ -27,7 +26,7 @@ import { insertProfileSchema } from "@/db/validation";
 
 export async function getProfileData(userId: string, role: UserRole): Promise<ActionResponse<ProfileData>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session) return actionError("Unauthorized");
 
         // 1. Fetch User Base Info and Profile
@@ -169,7 +168,7 @@ export async function getProfileData(userId: string, role: UserRole): Promise<Ac
 
 export async function updateProfileField(userId: string, field: string, value: string): Promise<ActionResponse<string>> {
     // Auth: verify the caller owns this profile
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) return actionError("Unauthorized");
     if (session.user.id !== userId && session.user.role !== 'admin') {
         return actionError("Unauthorized: You can only edit your own profile.");
@@ -205,6 +204,12 @@ export async function updateProfileField(userId: string, field: string, value: s
             .set(updateDoc)
             .where(eq(userProfiles.userId, userId));
 
+        if (dbField === 'fullName') {
+            await db.update(users)
+                .set({ name: trimmedValue })
+                .where(eq(users.id, userId));
+        }
+
         updateTag(CACHE_TAGS.EDITORIAL_BOARD);
         revalidatePath("/(panel)", "layout");
         revalidatePath("/editorial-board");
@@ -217,7 +222,7 @@ export async function updateProfileField(userId: string, field: string, value: s
 
 export async function updateResearchInterests(userId: string, interests: string[]): Promise<ActionResponse<string[]>> {
     // Auth: verify the caller owns this profile
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) return actionError("Unauthorized");
     if (session.user.id !== userId && session.user.role !== 'admin') {
         return actionError("Unauthorized: You can only update your own interests.");
@@ -300,7 +305,7 @@ export async function updateResearchInterests(userId: string, interests: string[
 
 export async function updateProfilePhoto(userId: string, formData: FormData): Promise<ActionResponse<string>> {
     // Auth: verify the caller owns this profile
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) return actionError("Unauthorized");
     if (session.user.id !== userId && session.user.role !== 'admin') {
         return actionError("Unauthorized: You can only update your own photo.");
@@ -338,6 +343,10 @@ export async function updateProfilePhoto(userId: string, formData: FormData): Pr
         await db.update(userProfiles)
             .set({ photoUrl: photoUrl })
             .where(eq(userProfiles.userId, userId));
+
+        await db.update(users)
+            .set({ image: photoUrl })
+            .where(eq(users.id, userId));
 
         await safeDeleteFile(oldPhoto);
 

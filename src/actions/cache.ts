@@ -1,14 +1,13 @@
 "use server";
 import "server-only";
 
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { purgeAllSystemCachesInternal } from "@/lib/cache-invalidation";
 import { actionSuccess, actionError, serverError, type ActionResponse } from "@/lib/action-response";
 
 export async function purgeAllSystemCaches(): Promise<ActionResponse<{ purgedTagsCount: number; timestamp: number }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized: Admin or Editor role required.");
         }

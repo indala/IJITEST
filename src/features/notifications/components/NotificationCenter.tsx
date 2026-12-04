@@ -3,7 +3,7 @@
 import { FileStack, MessageSquareDot } from 'lucide-react';
 import Link from 'next/link';
 import { getNotificationCounts } from '@/actions/notifications';
-import { useSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 import { useQuery } from '@tanstack/react-query';
 import { notificationKeys } from '@/features/notifications';
 import {
@@ -24,7 +24,7 @@ const Badge = ({ count }: { count: number }) => (
 );
 
 export default function NotificationCenter() {
-    const { data: session } = useSession();
+    const { data: session } = authClient.useSession();
     const userRole = (session?.user as { role?: string })?.role;
 
     const { data: counts = { messages: 0, submissions: 0 } } = useQuery({

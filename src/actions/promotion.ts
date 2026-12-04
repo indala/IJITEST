@@ -4,15 +4,14 @@ import "server-only"
 import { db } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { type ActionResponse, serverError } from "@/lib/action-response";
 
 
 export async function markPromotionAsSeen(): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user?.id) return { success: false, error: "Unauthenticated" };
 
         const userId = session.user.id;

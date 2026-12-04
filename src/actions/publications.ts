@@ -38,8 +38,7 @@ import { getPaperById } from "./archives";
 import { createNotification, invalidateAuthorActionsCount } from "./notifications";
 import { logSubmissionEvent } from "./event-log";
 import { isCrossrefWorkForDoi } from "@/lib/crossref-status";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { headers } from "next/headers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { submitToIndexNow } from "@/lib/indexnow";
@@ -80,7 +79,7 @@ function extractRunningTitle(title: string | null | undefined): string | null {
  * Create a new volume/issue
  */
 export async function createVolumeIssue(formData: FormData): Promise<ActionResponse> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || session.user.role !== 'admin') {
         return actionError("Unauthorized");
     }
@@ -130,7 +129,7 @@ export async function createVolumeIssue(formData: FormData): Promise<ActionRespo
  */
 export async function getVolumesIssues(): Promise<ActionResponse<(Issue & { paperCount: number })[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized");
         }
@@ -225,7 +224,7 @@ export async function assignPaperToIssue(
     doiProviderInput?: 'none' | 'crossref' | 'zenodo' | 'custom'
 ): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -553,7 +552,7 @@ export async function assignPaperToIssue(
  */
 export async function publishIssue(id: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -685,7 +684,7 @@ export async function publishIssue(id: number): Promise<ActionResponse> {
  */
 export async function getPapersByIssueId(issueId: number): Promise<ActionResponse<PaperWithPublication[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -705,7 +704,7 @@ export async function getPapersByIssueId(issueId: number): Promise<ActionRespons
  */
 export async function unassignPaperFromIssue(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -749,7 +748,7 @@ export async function unassignPaperFromIssue(submissionId: number): Promise<Acti
  */
 export async function updateVolumeIssue(id: number, formData: FormData): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -795,7 +794,7 @@ export async function updateVolumeIssue(id: number, formData: FormData): Promise
  */
 export async function deleteVolumeIssue(id: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Admin access required.");
         }
@@ -976,7 +975,7 @@ export async function incrementPaperDownloads(submissionId: number): Promise<Act
  */
 export async function rebrandPaperPdf(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -1069,7 +1068,7 @@ export async function updatePublicationDoi(
     provider?: 'none' | 'crossref' | 'zenodo' | 'custom'
 ): Promise<ActionResponse<{ doi: string | null; provider: 'none' | 'crossref' | 'zenodo' | 'custom' }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized");
         }
@@ -1241,7 +1240,7 @@ export async function updatePublicationDoi(
  */
 export async function generateCompleteIssueBook(issueId: number): Promise<ActionResponse<{ fullBookPdfUrl: string; totalPages: number }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || (session.user.role !== 'admin' && session.user.role !== 'editor')) {
             return actionError("Unauthorized: Admin or Editor access required.");
         }

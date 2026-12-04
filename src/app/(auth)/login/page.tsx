@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getSettingsData } from "@/actions/settings";
 import LoginClient from "./LoginClient";
@@ -22,7 +21,7 @@ function LoginFallback() {
 }
 
 async function LoginContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
 
     if (session?.user) {
         const role = session.user.role || 'author';

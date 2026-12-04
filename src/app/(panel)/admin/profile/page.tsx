@@ -1,5 +1,4 @@
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import ProfileDossier from "@/features/profile/components/ProfileDossier";
 import { Suspense } from "react";
@@ -19,7 +18,7 @@ function ProfileDossierSkeleton() {
 }
 
 async function AdminProfileContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
 
     if (!session?.user) {
         redirect("/login");

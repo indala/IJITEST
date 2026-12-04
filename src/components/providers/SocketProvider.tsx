@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useSession } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 import { io, Socket } from "socket.io-client";
 import { getSocketToken, getUnreadChatCount } from "@/actions/chat";
 import { 
@@ -67,7 +67,7 @@ function playNotificationSound() {
 }
 
 export default function SocketProvider({ children }: { children: React.ReactNode }) {
-  const { data: session } = useSession();
+  const { data: session } = authClient.useSession();
   const currentUserId = session?.user?.id;
 
   const [socket, setSocket] = useState<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);

@@ -6,6 +6,7 @@ import {
     users,
     userProfiles,
     userInvitations,
+    authAccounts,
     reviewAssignments,
     submissionEditors,
     reviews,
@@ -27,8 +28,7 @@ import { safeInvalidateTag, invalidateReviewerAssignmentsCount, invalidateAuthor
 import { safeDeleteFile, uploadFileToStorage } from "@/lib/fs-utils";
 import crypto from 'crypto';
 import { emailTemplates, sendEmail, sendEmailWithRetry } from '@/lib/mail';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { hash } from "bcryptjs";
 
 export async function getEditorialBoard(): Promise<ActionResponse<SafeUserWithProfile[]>> {
@@ -41,6 +41,8 @@ export async function getEditorialBoard(): Promise<ActionResponse<SafeUserWithPr
             user: {
                 id: users.id,
                 email: users.email,
+                name: users.name,
+                image: users.image,
                 role: users.role,
                 isActive: users.isActive,
                 isEmailVerified: users.isEmailVerified,
@@ -77,7 +79,7 @@ export async function getEditorialBoard(): Promise<ActionResponse<SafeUserWithPr
 
 export async function getUsers(role?: "admin" | "editor" | "reviewer" | "author"): Promise<ActionResponse<SafeUserWithProfile[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return { success: false, error: "Unauthorized" };
         }
@@ -88,6 +90,8 @@ export async function getUsers(role?: "admin" | "editor" | "reviewer" | "author"
             user: {
                 id: users.id,
                 email: users.email,
+                name: users.name,
+                image: users.image,
                 role: users.role,
                 isActive: users.isActive,
                 isEmailVerified: users.isEmailVerified,
@@ -118,7 +122,7 @@ export async function getUsers(role?: "admin" | "editor" | "reviewer" | "author"
 
 
 export async function createUser(formData: FormData): Promise<ActionResponse> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || session.user.role !== 'admin') {
         return { success: false, error: "Unauthorized" };
     }
@@ -138,6 +142,7 @@ export async function createUser(formData: FormData): Promise<ActionResponse> {
             await tx.insert(users).values({
                 id: userId,
                 email,
+                name: fullName,
                 role,
             });
 
@@ -230,6 +235,36 @@ export async function setupPassword(formData: FormData): Promise<ActionResponse>
                 .set({ passwordHash, isEmailVerified: true, emailVerifiedAt: new Date() })
                 .where(eq(users.email, invitation[0].email));
 
+            const [user] = await tx.select({ id: users.id })
+                .from(users)
+                .where(eq(users.email, invitation[0].email))
+                .limit(1);
+            if (!user) {
+                return { success: false as const, error: "Account not found" };
+            }
+
+            const [credentialAccount] = await tx.select({ id: authAccounts.id })
+                .from(authAccounts)
+                .where(and(
+                    eq(authAccounts.userId, user.id),
+                    eq(authAccounts.providerId, "credential"),
+                ))
+                .limit(1);
+
+            if (credentialAccount) {
+                await tx.update(authAccounts)
+                    .set({ password: passwordHash })
+                    .where(eq(authAccounts.id, credentialAccount.id));
+            } else {
+                await tx.insert(authAccounts).values({
+                    id: crypto.randomUUID(),
+                    accountId: user.id,
+                    providerId: "credential",
+                    userId: user.id,
+                    password: passwordHash,
+                });
+            }
+
             await tx.delete(userInvitations)
                 .where(eq(userInvitations.token, token));
 
@@ -318,7 +353,7 @@ export async function requestPasswordReset(formData: FormData): Promise<ActionRe
 
 export async function updateUserRole(userId: string, role: "admin" | "editor" | "reviewer" | "author"): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session || session.user.role !== 'admin') {
             return { success: false, error: "Unauthorized: Admin access required." };
         }
@@ -344,7 +379,7 @@ export async function updateUserRole(userId: string, role: "admin" | "editor" | 
 
 export async function deleteUser(id: string): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
 
         if (!session) {
             return { success: false, error: "Unauthorized" };
@@ -424,7 +459,7 @@ export async function deleteUser(id: string): Promise<ActionResponse> {
 
 export async function getUserProfile(): Promise<ActionResponse<UserWithProfile>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
 
         const result = await db.select({
@@ -451,7 +486,7 @@ export async function getUserProfile(): Promise<ActionResponse<UserWithProfile>>
 
 export async function updateUserProfile(formData: FormData): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Unauthorized" };
         }
@@ -491,6 +526,10 @@ export async function updateUserProfile(formData: FormData): Promise<ActionRespo
             })
             .where(eq(userProfiles.userId, session.user.id));
 
+        await db.update(users)
+            .set({ name: fullName, image: photoUrl })
+            .where(eq(users.id, session.user.id));
+
         if (oldPhotoUrl) {
             await safeDeleteFile(oldPhotoUrl);
         }
@@ -521,7 +560,7 @@ export async function checkUserEmail(email: string): Promise<{ exists: boolean; 
 
 export async function updateUserLastActive(): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user?.id) {
             return { success: false, error: "Unauthorized" };
         }

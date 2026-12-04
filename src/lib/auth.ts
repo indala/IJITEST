@@ -1,134 +1,118 @@
-import 'server-only'
-import type { NextAuthOptions, DefaultSession } from "next-auth";
-import type { JWT } from "next-auth/jwt";
-import CredentialsProvider from "next-auth/providers/credentials";
-import { db } from "@/lib/db";
+import "server-only";
+
+import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { headers } from "next/headers";
+import { compare, hash } from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { users, userProfiles } from "@/db/schema";
-import {compare} from "bcryptjs";
-import { type UserRole, type User as DbUser, type UserProfile } from "@/db/types";
+import { authAccounts, authSessions, authVerifications, users } from "@/db/schema";
+import { db } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { isUserRole } from "@/lib/auth-role";
+import type { UserRole } from "@/db/types";
 
-const authSecret = process.env['NEXTAUTH_SECRET'] || process.env['JWT_SECRET'];
+const authSecret = process.env["BETTER_AUTH_SECRET"]
+    || process.env["NEXTAUTH_SECRET"]
+    || process.env["JWT_SECRET"];
+
 if (!authSecret) {
-    throw new Error("Missing NEXTAUTH_SECRET (or JWT_SECRET). Refusing to start with an insecure auth secret.");
+    throw new Error("Missing BETTER_AUTH_SECRET (or NEXTAUTH_SECRET/JWT_SECRET). Refusing to start with an insecure auth secret.");
 }
-if (authSecret.length < 32 || authSecret === 'super_secret_key') {
-    console.warn("[Auth] WARNING: NEXTAUTH_SECRET is weak or too short. Generate a strong secret with: openssl rand -base64 32");
-}
-
-declare module "next-auth" {
-    interface Session extends DefaultSession {
-        user: {
-            id: DbUser['id'];
-            role: UserRole;
-        } & DefaultSession["user"];
-    }
-
-    interface User {
-        id: DbUser['id'];
-        role: UserRole;
-        email: DbUser['email'];
-        name: UserProfile['fullName'];
-    }
+if (authSecret.length < 32 || authSecret === "super_secret_key") {
+    console.warn("[Auth] WARNING: Better Auth secret is weak or too short. Generate a strong secret with: openssl rand -base64 32");
 }
 
-declare module "next-auth/jwt" {
-    interface JWT {
-        id: DbUser['id'];
-        role: UserRole;
-    }
-}
-
-export const authOptions: NextAuthOptions = {
-    providers: [
-        CredentialsProvider({
-            name: "Credentials",
-            credentials: {
-                email: { label: "Email", type: "email" },
-                password: { label: "Password", type: "password" }
-            },
-            async authorize(credentials) {
-                if (!credentials?.email || !credentials?.password) {
-                    throw new Error("Missing email or password");
-                }
-
-                // Rate limit: 5 attempts per 15 minutes per email
-                const rateCheck = await checkRateLimit({
-                    key: `login:${credentials.email.toLowerCase().trim()}`,
-                    max: 5,
-                    windowMs: 15 * 60 * 1000,
-                });
-                if (!rateCheck.allowed) {
-                    throw new Error(`Too many login attempts. Please try again in ${rateCheck.retryAfterSeconds} seconds.`);
-                }
-
-                let user;
-                try {
-                    const result = await db.select({
-                        id: users.id,
-                        email: users.email,
-                        passwordHash: users.passwordHash,
-                        role: users.role,
-                        fullName: userProfiles.fullName,
-                        isActive: users.isActive
-                    })
-                    .from(users)
-                    .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
-                    .where(eq(users.email, credentials.email))
-                    .limit(1);
-
-                    user = result[0];
-                } catch (dbError) {
-                    console.error("Auth database error:", dbError);
-                    throw new Error("Authentication service currently unavailable");
-                }
-
-                if (!user || !user.isActive) {
-                    throw new Error("Invalid email or password or account deactivated");
-                }
-
-                if (!user.passwordHash) {
-                    throw new Error("Please set up your account password first.");
-                }
-
-                const isPasswordValid = await compare(credentials.password, user.passwordHash);
-
-                if (!isPasswordValid) {
-                    throw new Error("Invalid email or password");
-                }
-
-                return {
-                    id: user.id,
-                    email: user.email,
-                    name: user.fullName || "User",
-                    role: user.role,
-                };
-            }
-        })
-    ],
-    callbacks: {
-        async jwt({ token, user }): Promise<JWT> {
-            if (user) {
-                token.id = user.id;
-                token.role = user.role;
-            }
-            return token;
+export const auth = betterAuth({
+    appName: "IJITEST",
+    baseURL: process.env["BETTER_AUTH_URL"] || process.env["NEXT_PUBLIC_APP_URL"],
+    secret: authSecret,
+    database: drizzleAdapter(db, {
+        provider: "mysql",
+        schema: {
+            user: users,
+            session: authSessions,
+            account: authAccounts,
+            verification: authVerifications,
         },
-        async session({ session, token }) {
-            if (session.user) {
-                session.user.id = token.id;
-                session.user.role = token.role;
-            }
-            return session;
-        }
+    }),
+    user: {
+        fields: {
+            emailVerified: "isEmailVerified",
+        },
+        additionalFields: {
+            role: {
+                type: "string",
+                required: true,
+                input: false,
+            },
+            isActive: {
+                type: "boolean",
+                required: true,
+                input: false,
+            },
+        },
     },
-    pages: {
-        signIn: "/login",
+    emailAndPassword: {
+        enabled: true,
+        disableSignUp: true,
+        minPasswordLength: 1,
+        password: {
+            hash: (password) => hash(password, 10),
+            verify: ({ hash: passwordHash, password }) => compare(password, passwordHash),
+        },
     },
     session: {
-        strategy: "jwt",
-        maxAge: 24 * 60 * 60, // 24 hours
+        expiresIn: 24 * 60 * 60,
+        disableSessionRefresh: true,
     },
-    secret: authSecret,
+    advanced: {
+        database: {
+            generateId: "uuid",
+        },
+    },
+    hooks: {
+        before: createAuthMiddleware(async (context) => {
+            if (context.path !== "/sign-in/email") return;
+
+            const email = context.body?.email;
+            if (typeof email !== "string") return;
+
+            const rateCheck = await checkRateLimit({
+                key: `login:${email.toLowerCase().trim()}`,
+                max: 5,
+                windowMs: 15 * 60 * 1000,
+            });
+            if (!rateCheck.allowed) {
+                throw new APIError("TOO_MANY_REQUESTS", {
+                    message: `Too many login attempts. Please try again in ${rateCheck.retryAfterSeconds} seconds.`,
+                });
+            }
+
+            const [user] = await db.select({ isActive: users.isActive })
+                .from(users)
+                .where(eq(users.email, email))
+                .limit(1);
+
+            if (!user || !user.isActive) {
+                throw new APIError("UNAUTHORIZED", {
+                    message: "Invalid email or password or account deactivated",
+                });
+            }
+        }),
+    },
+});
+
+type BetterAuthSession = typeof auth.$Infer.Session;
+export type AppSession = Omit<BetterAuthSession, "user"> & {
+    user: BetterAuthSession["user"] & { role: UserRole };
 };
+
+export async function getServerSession(): Promise<AppSession | null> {
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session) return null;
+
+    if (!isUserRole(session.user.role)) return null;
+
+    return { ...session, user: { ...session.user, role: session.user.role } };
+}

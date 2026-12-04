@@ -9,8 +9,7 @@ import { CACHE_TAGS } from "@/lib/cache-tags";
 import { invalidateAuthorActionsCount, createNotification } from "./notifications";
 import { type PaymentRow, type UnpaidPaperRow, type PaymentStatus } from "@/db/types";
 import { type ActionResponse, serverError, actionSuccess } from "@/lib/action-response";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
 import { generateInvoicePdf } from "@/lib/invoice-generator";
 import { sendEmailWithRetry, emailTemplates } from "@/lib/mail";
@@ -333,7 +332,7 @@ export async function getPaymentSecureLink(paperId: string, authorEmail: string)
 
 export async function getAcceptedUnpaidPapers(): Promise<ActionResponse<UnpaidPaperRow[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -349,7 +348,7 @@ export async function getAcceptedUnpaidPapers(): Promise<ActionResponse<UnpaidPa
 
 export async function waivePayment(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return { success: false, error: "Unauthorized" };
         }
@@ -431,7 +430,7 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
 
 export async function sendReceiptEmail(paymentId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Unauthorized" };
         }

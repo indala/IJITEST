@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { ShieldAlert, RotateCcw, LayoutDashboard } from 'lucide-react';
 import Link from 'next/link';
-import { useSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 
 const roleDashboards: Record<string, string> = {
     admin: '/admin',
@@ -19,7 +19,7 @@ export default function Error({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
-    const { data: session } = useSession();
+    const { data: session } = authClient.useSession();
     const dashboardUrl = roleDashboards[session?.user?.role ?? ''] ?? '/login';
 
     useEffect(() => {

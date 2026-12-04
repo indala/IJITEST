@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from 'next/navigation';
-import { signOut, useSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 import React, { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sidebarItems, getFullHref } from '@/lib/navigation';
@@ -10,17 +10,19 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { PanelSidebar } from './_components/PanelSidebar';
 import { PanelHeader } from './_components/PanelHeader';
 
-import type { Session } from 'next-auth';
+import type { AppSession } from '@/lib/auth';
+import { isUserRole } from '@/lib/auth-role';
 
 interface PanelShellProps {
     children: React.ReactNode;
-    session: Session | null;
+    session: AppSession | null;
 }
 
 export function PanelShell({ children, session }: PanelShellProps) {
     const pathname = usePathname();
     const router = useRouter();
-    const { status } = useSession();
+    const { data: clientSession, isPending } = authClient.useSession();
+    const status = isPending ? 'loading' : clientSession ? 'authenticated' : 'unauthenticated';
     const queryClient = useQueryClient();
 
     useEffect(() => {
@@ -29,7 +31,10 @@ export function PanelShell({ children, session }: PanelShellProps) {
         }
     }, [status, router]);
 
-    const user = session?.user ?? null;
+    const clientUser = clientSession?.user && isUserRole(clientSession.user.role)
+        ? { ...clientSession.user, role: clientSession.user.role }
+        : null;
+    const user = clientUser ?? session?.user ?? null;
     const role = user?.role ?? 'reviewer';
 
     // Track user active status
@@ -61,7 +66,7 @@ export function PanelShell({ children, session }: PanelShellProps) {
 
     const handleLogout = async () => {
         queryClient.clear();
-        await signOut({ redirect: false });
+        await authClient.signOut();
         router.replace('/login');
     };
 

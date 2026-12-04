@@ -8,8 +8,7 @@ import {
 } from "@/features/settings/server/settings.repository";
 
 import { type ActionResponse, actionSuccess, actionError, serverError } from "@/lib/action-response";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag, cacheLife, cacheTag } from "next/cache";
 import { uploadFileToStorage, getStorageStats } from "@/lib/fs-utils";
 import { getAggregatedCounterMetrics, getSushiStatus } from "@/lib/sushi";
@@ -63,7 +62,7 @@ export async function getSettingsData(): Promise<JournalSettings> {
 
 export async function updateSettings(formData: FormData): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -113,7 +112,7 @@ export async function updateSettings(formData: FormData): Promise<ActionResponse
 
 export async function updateSingleSetting(key: string, value: string): Promise<ActionResponse<{ key: string; value: string }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -145,7 +144,7 @@ export async function updateSingleSetting(key: string, value: string): Promise<A
 
 export async function uploadSettingFile(key: string, formData: FormData): Promise<ActionResponse<{ key: string; fileUrl: string }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -181,7 +180,7 @@ export async function uploadSettingFile(key: string, formData: FormData): Promis
 
 export async function togglePromotionStatus(isActive: boolean): Promise<ActionResponse<{ isPromotionActive: string }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }
@@ -223,7 +222,7 @@ export async function getSystemTelemetry(): Promise<ActionResponse<{
     };
 }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized");
         }

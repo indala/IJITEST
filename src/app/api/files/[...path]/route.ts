@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from "@/lib/auth";
 import { db } from '@/lib/db';
 import {
     submissionFiles,
@@ -47,7 +46,7 @@ export async function GET(
         return serveFile(relativePath);
     }
 
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session || !session.user) {
         return new NextResponse("Unauthorized", { status: 401 });
     }

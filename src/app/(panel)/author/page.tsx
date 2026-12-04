@@ -5,8 +5,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from "@/lib/auth";
 import { getAuthorDashboard } from '@/actions/author-submissions';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -275,7 +274,7 @@ export default function AuthorDashboard() {
 }
 
 async function AuthorDashboardContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) redirect('/login');
     if (session.user.role !== 'author') redirect(`/${session.user.role}`);
 

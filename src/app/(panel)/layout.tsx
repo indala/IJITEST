@@ -1,10 +1,8 @@
 import { Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
-import { getServerSession } from 'next-auth/next';
+import { getServerSession } from "@/lib/auth";
 import { connection } from 'next/server';
-import { authOptions } from '@/lib/auth';
 import { PanelShell } from './PanelShell';
-import AuthProvider from '@/components/providers/AuthProvider';
 import SocketProvider from '@/components/providers/SocketProvider';
 import type { Metadata } from 'next';
 
@@ -27,14 +25,12 @@ async function PanelLayoutContent({
     children: React.ReactNode;
 }) {
     await connection();
-    const session = await getServerSession(authOptions) ?? null;
+    const session = await getServerSession();
 
     return (
-        <AuthProvider session={session}>
-            <SocketProvider>
-                <PanelShell session={session}>{children}</PanelShell>
-            </SocketProvider>
-        </AuthProvider>
+        <SocketProvider>
+            <PanelShell session={session}>{children}</PanelShell>
+        </SocketProvider>
     );
 }
 

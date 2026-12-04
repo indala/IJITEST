@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { purgeAllSystemCachesInternal } from "@/lib/cache-invalidation";
 
 export async function POST(req: NextRequest) {
@@ -24,7 +23,7 @@ async function handlePurge(req: NextRequest) {
     );
 
     if (!isSecretAuthorized) {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return NextResponse.json(
                 { success: false, error: "Unauthorized. Provide valid admin session or ?secret=CRON_SECRET." },

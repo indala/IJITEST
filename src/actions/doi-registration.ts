@@ -4,8 +4,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { submissions, publications, volumesIssues } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import {
     type ActionResponse,
     actionSuccess,
@@ -36,7 +35,7 @@ export async function markCrossrefDepositRejected(
     batchId: string,
 ): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -107,7 +106,7 @@ export async function depositToCrossref(
     message: string;
 }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -319,7 +318,7 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
     details?: string;
 }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -505,7 +504,7 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
  */
 export async function markCrossrefAsRegistered(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -573,7 +572,7 @@ export async function depositToZenodo(submissionId: number): Promise<ActionRespo
     recordUrl: string;
 }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return actionError("Unauthorized. Authentication required.");
         }

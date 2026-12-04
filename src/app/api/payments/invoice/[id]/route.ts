@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payments, submissions, userProfiles, users, submissionVersions } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
@@ -17,7 +16,7 @@ export async function GET(
             return new NextResponse("Invalid payment reference", { status: 400 });
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return new NextResponse("Authentication required", { status: 401 });
         }

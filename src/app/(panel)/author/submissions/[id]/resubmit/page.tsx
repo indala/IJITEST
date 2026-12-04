@@ -1,6 +1,5 @@
 import { redirect, notFound } from "next/navigation";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { checkResubmissionEligibility, getAuthorSubmission } from "@/actions/author-submissions";
 import { RevisionResubmitForm } from "@/features/submissions/components/RevisionResubmitForm";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +9,7 @@ import Link from "next/link";
 import type { SubmissionIdParam } from "@/db/types";
 
 export default async function ResubmitPage({ params }: { params: Promise<SubmissionIdParam> }) {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) redirect('/login');
     if (session.user.role !== 'author') redirect(`/${session.user.role}`);
 

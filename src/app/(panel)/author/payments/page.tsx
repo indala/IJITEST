@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payments, submissions, submissionVersions } from "@/db/schema";
 import { desc, eq, and, sql } from "drizzle-orm";
@@ -22,7 +21,7 @@ const PAYMENT_BADGE: Record<string, string> = {
 };
 
 export default async function AuthorPaymentsPage() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) redirect("/login");
     if (session.user.role !== "author") redirect(`/${session.user.role}`);
 

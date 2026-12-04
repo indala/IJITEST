@@ -31,8 +31,7 @@ import { invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount, inva
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { eq, desc, and, inArray } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { 
     safeDeleteFile, 
     uploadFileToStorage, 
@@ -57,7 +56,7 @@ import {
  */
 export async function getSubmissionById(id: number): Promise<ActionResponse<SubmissionUI>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required" };
 
         const data = await findSubmissionById(id);
@@ -86,7 +85,7 @@ export async function getSubmissionById(id: number): Promise<ActionResponse<Subm
  */
 export async function getAllSubmissions(filters?: { status?: string, q?: string }): Promise<ActionResponse<SubmissionUI[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -109,7 +108,7 @@ export async function decideSubmission(id: number, decision: EditorialDecision):
             return actionError("Invalid submission decision input.");
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -214,7 +213,7 @@ export async function requestResubmissionWithComments(
             return actionError("Invalid resubmission request input.");
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -321,7 +320,7 @@ export async function requestResubmissionWithComments(
  */
 export async function deleteSubmission(id: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -400,7 +399,7 @@ export async function deleteSubmission(id: number): Promise<ActionResponse> {
  */
 export async function uploadManuscriptPdf(submissionId: number, formData: FormData): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -497,7 +496,7 @@ export async function uploadManuscriptPdf(submissionId: number, formData: FormDa
  */
 export async function autoSyncManuscriptToPdf(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -595,7 +594,7 @@ export async function recordSimilarityScore(
     reportFile?: File | null
 ): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized: Editor or Admin role required." };
         }
@@ -646,7 +645,7 @@ export async function recordSimilarityScore(
  */
 export async function requestGalleyApproval(submissionId: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized: Editor or Admin role required." };
         }
@@ -729,7 +728,7 @@ export async function respondToGalleyProof(
     correctionNote?: string
 ): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required." };
 
         const subRows = await db.select()
@@ -833,7 +832,7 @@ export async function retractPaper(
             return actionError(inputResult.error.issues[0]?.message || "Invalid retraction input.");
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Admin privileges required for retraction.");
         }
@@ -894,7 +893,7 @@ export async function issueCorrigendum(
             return actionError(inputResult.error.issues[0]?.message || "Invalid corrigendum input.");
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || (session.user.role !== 'admin' && session.user.role !== 'editor')) {
             return actionError("Unauthorized: Editorial privileges required.");
         }

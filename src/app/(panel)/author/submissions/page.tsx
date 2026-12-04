@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { getAuthorDashboard, checkResubmissionEligibility } from "@/actions/author-submissions";
 import type { AuthorDashboardSubmission, ActionResponse } from "@/db/types";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,7 +30,7 @@ interface Eligibility {
 }
 
 export default async function AuthorSubmissionsList() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user) redirect('/login');
     if (session.user.role !== 'author') redirect(`/${session.user.role}`);
 

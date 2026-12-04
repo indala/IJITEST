@@ -4,8 +4,7 @@ import "server-only"
 import { db } from "@/lib/db";
 import { contactMessages, submissions, reviewAssignments, notifications, pushSubscriptions } from "@/db/schema";
 import { eq, count, and, inArray, desc } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { type Notification, type NotificationType, type PushSubscriptionRow } from "@/db/types";
 import { type ActionResponse, serverError } from "@/lib/action-response";
 import { updateTag, revalidateTag, cacheLife, cacheTag } from "next/cache";
@@ -139,7 +138,7 @@ export async function invalidateAuthorActionsCount(userId: string): Promise<void
 
 export async function getNotificationCounts(): Promise<ActionResponse<{ messages: number, submissions: number }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
 
         const { role, id: userId } = session.user;
@@ -280,7 +279,7 @@ export async function getRecentNotifications({
     unreadOnly?: boolean;
 } = {}): Promise<ActionResponse<Notification[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
         const userId = session.user.id;
 
@@ -314,7 +313,7 @@ async function getUnreadNotificationsCountCached(userId: string): Promise<number
 
 export async function getUnreadNotificationsCount(): Promise<ActionResponse<number>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
         const userId = session.user.id;
 
@@ -328,7 +327,7 @@ export async function getUnreadNotificationsCount(): Promise<ActionResponse<numb
 
 export async function markNotificationAsRead(notificationId: number): Promise<ActionResponse<void>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
         const userId = session.user.id;
 
@@ -351,7 +350,7 @@ export async function markNotificationAsRead(notificationId: number): Promise<Ac
 
 export async function markAllNotificationsAsRead(): Promise<ActionResponse<void>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Unauthorized" };
         const userId = session.user.id;
 

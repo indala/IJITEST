@@ -21,8 +21,7 @@ import {
     submissionEventLog
 } from "@/db/schema";
 import { logSubmissionEvent } from "./event-log";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount } from "./notifications";
@@ -46,7 +45,7 @@ import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
  * Utility to get the current authenticated author.
  */
 async function getAuthorSession() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user?.id || session.user.role !== 'author') return null;
     return session.user;
 }
@@ -708,7 +707,7 @@ export async function uploadCopyrightFormAfterAcceptance(submissionId: number, f
 
 export async function getMySubmissions() {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user?.id) return [];
 
         const userId = session.user.id;
@@ -759,7 +758,7 @@ export async function getMySubmissions() {
  */
 export async function runCleanupInactiveAuthors(): Promise<ActionResponse<{ deletedCount: number }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError<{ deletedCount: number }>("Unauthorized: Admin privileges required.");
         }
