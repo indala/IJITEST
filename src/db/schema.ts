@@ -9,6 +9,8 @@ import { relations } from "drizzle-orm";
 export const users = mysqlTable("users", {
     id: varchar("id", { length: 36 }).primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
     email: varchar("email", { length: 255 }).notNull().unique(),
+    name: varchar("name", { length: 255 }).notNull().default("User"),
+    image: varchar("image", { length: 500 }),
     passwordHash: varchar("password_hash", { length: 255 }),
     role: mysqlEnum("role", ['admin', 'editor', 'reviewer', 'author']).default('author').notNull(),
     isActive: boolean("is_active").default(true).notNull(),
@@ -21,6 +23,49 @@ export const users = mysqlTable("users", {
     lastActiveAt: timestamp("last_active_at"),
 }, (table) => [
     index("role_idx").on(table.role),
+]);
+
+export const authSessions = mysqlTable("auth_sessions", {
+    id: varchar("id", { length: 36 }).primaryKey().notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    token: varchar("token", { length: 255 }).notNull().unique(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+    ipAddress: varchar("ip_address", { length: 255 }),
+    userAgent: text("user_agent"),
+    userId: varchar("user_id", { length: 36 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+}, (table) => [
+    index("auth_sessions_user_id_idx").on(table.userId),
+]);
+
+export const authAccounts = mysqlTable("auth_accounts", {
+    id: varchar("id", { length: 36 }).primaryKey().notNull(),
+    accountId: varchar("account_id", { length: 255 }).notNull(),
+    providerId: varchar("provider_id", { length: 255 }).notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    uniqueIndex("auth_accounts_provider_account_unique").on(table.providerId, table.accountId),
+    index("auth_accounts_user_id_idx").on(table.userId),
+]);
+
+export const authVerifications = mysqlTable("auth_verifications", {
+    id: varchar("id", { length: 36 }).primaryKey().notNull(),
+    identifier: varchar("identifier", { length: 255 }).notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow(),
+}, (table) => [
+    index("auth_verifications_identifier_idx").on(table.identifier),
 ]);
 
 export const usersRelations = relations(users, ({ one, many }) => ({

@@ -8,8 +8,7 @@ import { revalidatePath } from "next/cache";
 import { createNotification } from "./notifications";
 import { sendEmail } from "@/lib/mail";
 import { sendReceiptEmail } from "@/actions/payments";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { verifyPaymentToken } from "@/lib/payment-token";
 
 export interface SubmitPayPalPaymentInput {
@@ -61,7 +60,7 @@ export async function submitPayPalPaymentReference(
             return { success: false, error: "Submission not found." };
         }
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         let isAuthorized = false;
 
         if (session?.user) {

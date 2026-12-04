@@ -13,8 +13,7 @@ import {
     actionError,
     serverError
 } from "@/lib/action-response";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import {
     DEFAULT_EMAIL_TEMPLATES,
@@ -57,7 +56,7 @@ export async function updateEmailTemplate(
     bodyTemplate: string
 ): Promise<ActionResponse<EmailTemplate>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Admin privileges required.");
         }
@@ -92,7 +91,7 @@ export async function updateEmailTemplate(
  */
 export async function resetEmailTemplate(id: number): Promise<ActionResponse<EmailTemplate>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Admin privileges required.");
         }

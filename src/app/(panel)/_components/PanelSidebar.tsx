@@ -20,12 +20,12 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-import type { Session } from "next-auth";
+import type { AppSession } from "@/lib/auth";
 import { useSocket } from '@/components/providers/SocketProvider';
 
 interface PanelSidebarProps {
     pathname: string;
-    user: Session['user'] | null;
+    user: AppSession['user'] | null;
     filteredItems: { name: string; fullHref: string; icon?: React.ReactNode; labelOverrides?: Record<string, string> }[];
     handleLogout: () => Promise<void>;
 }

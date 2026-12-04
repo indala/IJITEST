@@ -171,6 +171,7 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
                 await tx.insert(users).values({
                     id: userId,
                     email: validated.data.authorEmail,
+                    name: validated.data.authorName,
                     role: "author",
                     passwordHash: null, // Force setup
                 });
@@ -204,6 +205,10 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
                         ...(authorOrcid ? { orcidId: authorOrcid } : {})
                     })
                     .where(eq(userProfiles.userId, userId));
+
+                await tx.update(users)
+                    .set({ name: validated.data.authorName })
+                    .where(eq(users.id, userId));
             }
 
             // B. Paper Metadata Generation (Gapless Sequential Locking)

@@ -20,8 +20,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { emailTemplates, sendEmail, sendEmailWithRetry } from "@/lib/mail";
 import crypto from "crypto";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
 import { findApplicationById, listApplications } from "@/features/applications/server/application.repository";
 import type { ApplicationFilters } from "@/features/applications/types/application.types";
@@ -63,7 +62,7 @@ export async function getApplicationById(id: number): Promise<ActionResponse<App
  * Approve an application and create a user account
  */
 export async function approveApplication(id: number): Promise<ActionResponse> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
         return { success: false, error: "Unauthorized: Admin or Editor session required." };
     }
@@ -88,6 +87,8 @@ export async function approveApplication(id: number): Promise<ActionResponse> {
             await tx.insert(users).values({
                 id: userId,
                 email: app.email,
+                name: app.fullName,
+                image: app.photoUrl || null,
                 role: role,
             });
 
@@ -155,7 +156,7 @@ export async function approveApplication(id: number): Promise<ActionResponse> {
  * Reject an application
  */
 export async function rejectApplication(id: number, reason: string): Promise<ActionResponse> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
         return { success: false, error: "Unauthorized: Admin or Editor session required." };
     }
@@ -209,7 +210,7 @@ export async function rejectApplication(id: number, reason: string): Promise<Act
  * Bulk approve applications
  */
 export async function bulkApproveApplications(ids: number[]): Promise<ActionResponse<{ successCount: number, failCount: number, errors: string[] }>> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
         return { success: false, error: "Unauthorized" };
     }
@@ -241,7 +242,7 @@ export async function bulkApproveApplications(ids: number[]): Promise<ActionResp
  * Bulk reject applications
  */
 export async function bulkRejectApplications(ids: number[], reason: string): Promise<ActionResponse<{ successCount: number, failCount: number, errors: string[] }>> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
         return { success: false, error: "Unauthorized" };
     }

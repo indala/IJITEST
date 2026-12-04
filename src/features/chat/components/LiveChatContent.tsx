@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, useOptimistic, useTransition } from "react";
-import { useSession } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 import { 
   sendChatMessage, 
   getChatHistory, 
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export function LiveChatContent() {
-  const { data: session } = useSession();
+  const { data: session } = authClient.useSession();
   const currentUserId = session?.user?.id;
 
   const { 

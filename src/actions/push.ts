@@ -4,8 +4,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { pushSubscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { type ActionResponse, serverError } from "@/lib/action-response";
 
 /**
@@ -17,7 +16,7 @@ export async function savePushSubscription(
     auth: string
 ): Promise<ActionResponse<void>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }

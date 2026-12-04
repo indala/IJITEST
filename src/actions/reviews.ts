@@ -21,8 +21,7 @@ import {
 import { logSubmissionEvent } from "./event-log";
 
 import crypto from "crypto";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
 import { 
     uploadFileToStorage, 
@@ -305,7 +304,7 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
  * Reviewer submits a completed review decision and comments.
  */
 export async function submitReview(assignmentId: number, formData: FormData): Promise<ActionResponse> {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     if (!session?.user || session.user.role !== 'reviewer') {
         return { success: false, error: "Unauthorized: Reviewer access required." };
     }
@@ -509,7 +508,7 @@ export async function submitReview(assignmentId: number, formData: FormData): Pr
  */
 export async function getActiveReviews(reviewerId?: string): Promise<ActionResponse<ActiveReview[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required." };
 
         // If a specific reviewer is requested, ensure requester is admin/editor OR the reviewer themselves
@@ -528,7 +527,7 @@ export async function getActiveReviews(reviewerId?: string): Promise<ActionRespo
  */
 export async function getUnassignedAcceptedPapers(): Promise<ActionResponse<UnassignedPaper[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
@@ -625,7 +624,7 @@ export async function rateReview(
     remarks?: string
 ): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized: Editor or Admin role required." };
         }
@@ -665,7 +664,7 @@ export async function rateReview(
  */
 export async function getReviewerMetrics(): Promise<ActionResponse<Record<string, ReviewerPerformanceMetrics>>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required." };
 
         const rows = await db.select({

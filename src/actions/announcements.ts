@@ -14,8 +14,7 @@ import {
     actionError,
     serverError
 } from "@/lib/action-response";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag, cacheLife, cacheTag } from "next/cache";
 import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
 import { sanitizeAnnouncementHtml } from "@/lib/announcement-content";
@@ -95,7 +94,7 @@ export async function getAnnouncementById(id: number): Promise<ActionResponse<An
  */
 export async function getAllAnnouncementsAdmin(): Promise<ActionResponse<Announcement[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -118,7 +117,7 @@ export async function getAllAnnouncementsAdmin(): Promise<ActionResponse<Announc
  */
 export async function createAnnouncement(formData: FormData): Promise<ActionResponse<Announcement>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -198,7 +197,7 @@ export async function createAnnouncement(formData: FormData): Promise<ActionResp
  */
 export async function updateAnnouncement(id: number, formData: FormData): Promise<ActionResponse<Announcement>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -298,7 +297,7 @@ export async function updateAnnouncement(id: number, formData: FormData): Promis
  */
 export async function deleteAnnouncement(id: number): Promise<ActionResponse<{ id: number }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }
@@ -329,7 +328,7 @@ export async function deleteAnnouncement(id: number): Promise<ActionResponse<{ i
  */
 export async function toggleAnnouncementStatus(id: number): Promise<ActionResponse<{ id: number; isActive: boolean }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized. Admin or Editor privileges required.");
         }

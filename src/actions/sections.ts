@@ -15,8 +15,7 @@ import {
     actionError,
     serverError
 } from "@/lib/action-response";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag, cacheLife, cacheTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { cacheLogger } from "@/lib/cache-logger";
@@ -162,7 +161,7 @@ export async function getSectionsData(): Promise<Section[]> {
  */
 export async function getAllSectionsAdmin(): Promise<ActionResponse<(Section & { submissionCount: number })[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
             return actionError("Unauthorized: Admin or Editor privileges required.");
         }
@@ -220,7 +219,7 @@ export async function createSection(data: {
     sequence?: number;
 }): Promise<ActionResponse<Section>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Only Administrators can create sections.");
         }
@@ -279,7 +278,7 @@ export async function updateSection(id: number, data: {
     sequence?: number;
 }): Promise<ActionResponse<Section>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Only Administrators can update sections.");
         }
@@ -323,7 +322,7 @@ export async function updateSection(id: number, data: {
  */
 export async function deleteSection(id: number): Promise<ActionResponse> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user || session.user.role !== 'admin') {
             return actionError("Unauthorized: Only Administrators can delete sections.");
         }

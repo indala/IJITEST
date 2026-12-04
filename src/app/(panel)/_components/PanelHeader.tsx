@@ -4,12 +4,12 @@ import NotificationCenter from '@/features/notifications/components/Notification
 import PurgeCacheButton from '@/components/admin/PurgeCacheButton';
 import { UserNav } from './UserNav';
 
-import type { Session } from "next-auth";
+import type { AppSession } from "@/lib/auth";
 
 interface PanelHeaderProps {
     filteredItems: { name: string; fullHref: string; [key: string]: unknown }[];
     pathname: string;
-    user: Session['user'] | null;
+    user: AppSession['user'] | null;
     handleLogout: () => Promise<void>;
 }
 

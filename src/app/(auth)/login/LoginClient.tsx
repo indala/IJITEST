@@ -8,7 +8,7 @@ import { Lock, Mail, Eye, EyeOff, ShieldCheck, Loader2, Home } from 'lucide-reac
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { signIn, getSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 
 export default function LoginClient({ journalName }: { journalName?: string }) {
@@ -23,18 +23,17 @@ export default function LoginClient({ journalName }: { journalName?: string }) {
         const emailValue = formData.get('email') as string;
         const password = formData.get('password') as string;
 
-        const result = await signIn('credentials', {
+        const result = await authClient.signIn.email({
             email: emailValue,
             password,
-            redirect: false,
         });
 
-        if (result?.error) {
+        if (result.error) {
             return "Invalid email or password";
         }
 
-        const session = await getSession();
-        const role = (session?.user as { role?: string })?.role;
+        const { data: session } = await authClient.getSession();
+        const role = session?.user.role;
 
         if (callbackUrl && callbackUrl.startsWith('/')) {
             router.push(callbackUrl);

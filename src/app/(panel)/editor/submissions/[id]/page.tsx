@@ -4,8 +4,7 @@ import { AlertCircle, FileText } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from 'next';
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { type SubmissionIdParam } from "@/db/types";
 import SubmissionDetailContainer from "@/features/submissions/components/SubmissionDetailContainer";
@@ -44,7 +43,7 @@ function SubmissionDetailSkeleton() {
 }
 
 async function SubmissionDetailsContent({ params }: { params: Promise<SubmissionIdParam> }) {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     const user = session?.user;
 
     if (!user || (user.role !== 'admin' && user.role !== 'editor')) {

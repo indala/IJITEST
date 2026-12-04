@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useSocket } from "@/components/providers/SocketProvider";
 import { useQuery } from "@tanstack/react-query";
 import { getNotificationCounts } from "@/actions/notifications";
-import { useSession } from "next-auth/react";
+import { authClient } from "@/lib/auth-client";
 
 const ManageMessagesContent = dynamic(() => import("@/features/messages/components/ManageMessagesContent").then(m => m.ManageMessagesContent), { ssr: false });
 const LiveChatContent = dynamic(() => import("@/features/chat/components/LiveChatContent").then(m => m.LiveChatContent), { ssr: false });
@@ -19,7 +19,7 @@ interface MessagesTabContainerProps {
 
 export function MessagesTabContainer({ defaultTab = 'inquiry' }: MessagesTabContainerProps) {
     const [activeTab, setActiveTab] = useState<'inquiry' | 'chat'>(defaultTab);
-    const { data: session } = useSession();
+    const { data: session } = authClient.useSession();
     const { unreadCount } = useSocket();
 
     const { data: counts = { messages: 0, submissions: 0 } } = useQuery({

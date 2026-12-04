@@ -1,6 +1,6 @@
-import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { auth } from "@/lib/auth";
 
 function getExternalUrl(path: string, req: NextRequest): URL {
   const hostHeader = req.headers.get("x-forwarded-host") || req.headers.get("host");
@@ -22,13 +22,13 @@ function isFetchRequest(req: NextRequest) {
   return isJson || isNonGet;
 }
 
-export default withAuth(
-  function proxy(req) {
-    const token = req.nextauth.token;
+export default async function proxy(req: NextRequest) {
+    const session = await auth.api.getSession({ headers: req.headers });
+    const user = session?.user;
     const path = req.nextUrl.pathname;
 
     // Check if user is authenticated
-    if (!token && path !== "/login") {
+    if (!user && path !== "/login") {
       const isRsc = req.nextUrl.searchParams.has("_rsc") || req.headers.get("x-next-rsc") !== null;
       const isAction = req.headers.get("next-action") !== null;
 
@@ -50,38 +50,29 @@ export default withAuth(
     }
 
     // Redirect authenticated users away from /login
-    if (path === "/login" && token) {
-      const role = (token.role as string) || 'reviewer';
+    if (path === "/login" && user) {
+      const role = user.role || 'reviewer';
       return NextResponse.redirect(getExternalUrl(`/${role}`, req));
     }
 
     // Role-based protection
-    if (path.startsWith("/admin") && token?.role !== "admin") {
+    if (path.startsWith("/admin") && user?.role !== "admin") {
       return NextResponse.redirect(getExternalUrl("/login", req));
     }
-    if (path.startsWith("/editor") && !["admin", "editor"].includes(token?.role as string)) {
+    if (path.startsWith("/editor") && !["admin", "editor"].includes(user?.role as string)) {
       return NextResponse.redirect(getExternalUrl("/login", req));
     }
-    if (path.startsWith("/reviewer") && !["admin", "editor", "reviewer"].includes(token?.role as string)) {
+    if (path.startsWith("/reviewer") && !["admin", "editor", "reviewer"].includes(user?.role as string)) {
       return NextResponse.redirect(getExternalUrl("/login", req));
     }
-    if (path.startsWith("/author") && token?.role !== "author") {
+    if (path.startsWith("/author") && user?.role !== "author") {
       return NextResponse.redirect(getExternalUrl("/login", req));
     }
 
     return NextResponse.next();
-  },
-  {
-    callbacks: {
-      authorized: ({ token }) => !!token,
-    },
-    pages: {
-      signIn: "/login",
-    },
-  }
-);
+}
 
-// Matcher MUST be specific to avoid intercepting NextAuth API routes which cause CLIENT_FETCH_ERROR
+// Keep auth API routes outside the proxy matcher to avoid intercepting their requests.
 export const config = {
   matcher: [
     "/admin/:path*",

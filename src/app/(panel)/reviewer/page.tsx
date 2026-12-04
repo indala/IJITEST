@@ -16,8 +16,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { submissions, submissionVersions, reviewAssignments } from "@/db/schema";
 import { eq, and, desc } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { getMySubmissions } from '@/actions/author-submissions';
 import type { DashboardSubmission } from "@/features/dashboard/components/DashboardRegistry";
 import { Card } from "@/components/ui/card";
@@ -249,7 +248,7 @@ export default function ReviewerDashboard() {
 }
 
 async function ReviewerDashboardContent() {
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     const user = session?.user;
 
     if (!user || user.role !== 'reviewer') {

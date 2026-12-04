@@ -4,8 +4,7 @@ import "server-only"
 import { db } from "@/lib/db";
 import { chatMessages, users, userProfiles, reviewAssignments } from "@/db/schema";
 import { eq, and, or, asc, like, not, inArray, sql } from "drizzle-orm";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import crypto from "crypto";
 import { type ChatMessageRow, type ChatUser } from "@/db/types";
 import { type ActionResponse, serverError } from "@/lib/action-response";
@@ -25,7 +24,7 @@ function signSocketToken(payload: Record<string, unknown>, secret: string): stri
  */
 export async function getSocketToken(): Promise<ActionResponse<{ token: string; socketUrl: string }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }
@@ -59,7 +58,7 @@ export async function sendChatMessage(
     submissionId?: number
 ): Promise<ActionResponse<ChatMessageRow>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }
@@ -103,7 +102,7 @@ export async function getChatHistory(
     submissionId?: number
 ): Promise<ActionResponse<ChatMessageRow[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }
@@ -161,7 +160,7 @@ export async function getChatHistory(
  */
 export async function searchChatUsers(query: string): Promise<ActionResponse<ChatUser[]>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }
@@ -298,7 +297,7 @@ async function checkChatPermission(
  */
 export async function getUnreadChatCount(): Promise<ActionResponse<{ count: number; byPartner: Record<string, number> }>> {
     try {
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         if (!session?.user) {
             return { success: false, error: "Authentication required" };
         }

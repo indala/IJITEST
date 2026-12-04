@@ -71,6 +71,13 @@
       "when": 1791390000000,
       "tag": "0011_submission_version_data_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796018838940,
+      "tag": "0010_better_auth",
+      "breakpoints": true
     }
   ]
 }

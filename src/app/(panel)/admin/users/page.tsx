@@ -3,7 +3,7 @@
 import { Users, UserPlus, Mail, Trash2, ShieldCheck, UserCog, AlertCircle, ShieldAlert, Search } from 'lucide-react';
 import { useUsers } from '@/features/users';
 import { userKeys } from '@/features/users';
-import { useSession } from 'next-auth/react';
+import { authClient } from '@/lib/auth-client';
 import React, { useState, useTransition, useCallback, useMemo, useActionState } from 'react';
 import { toast } from 'sonner';
 import { createUser, updateUserRole, deleteUser } from '@/actions/users';
@@ -122,7 +122,7 @@ const UserItemCard = React.memo(({ user, currentUserId, isUpdatingRole, onDelete
 UserItemCard.displayName = 'UserItemCard';
 
 export default function UserManagement() {
-    const { data: session } = useSession();
+    const { data: session } = authClient.useSession();
     const { data: users = [], isLoading: loading } = useUsers();
     const queryClient = useQueryClient();
 

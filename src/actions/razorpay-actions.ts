@@ -10,8 +10,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { invalidateAuthorActionsCount, createNotification } from "./notifications";
 import { sendEmail, emailTemplates } from "@/lib/mail";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/auth";
 import { verifyPaymentToken } from "@/lib/payment-token";
 import { sendReceiptEmail } from "@/actions/payments";
 
@@ -40,7 +39,7 @@ export async function createRazorpayOrder(
 
         if (!subRecord) return { success: false, error: "Submission not found." };
 
-        const session = await getServerSession(authOptions);
+        const session = await getServerSession();
         let isAuthorized = false;
 
         if (session?.user) {

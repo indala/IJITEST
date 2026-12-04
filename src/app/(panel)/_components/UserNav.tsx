@@ -17,10 +17,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 
-import type { Session } from "next-auth";
+import type { AppSession } from "@/lib/auth";
 
 interface UserNavProps {
-    user: Session['user'] | null;
+    user: AppSession['user'] | null;
     handleLogout: () => Promise<void>;
 }
 
