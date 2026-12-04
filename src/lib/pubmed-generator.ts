@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author, Issue } from "@/db/types";
 import { escapeXml, splitAuthorName } from "@/lib/crossref-generator";
 
@@ -95,7 +96,7 @@ export function generatePubMedXml({ settings, papers, issue }: GeneratePubMedXml
             : '';
 
         // Abstract
-        const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+        const cleanAbstract = stripHtmlTags(paper.abstract || '');
         const abstractXml = cleanAbstract
             ? `\n    <Abstract>${escapeXml(cleanAbstract)}</Abstract>`
             : '';

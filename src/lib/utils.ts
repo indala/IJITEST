@@ -59,3 +59,28 @@ export function getErrorMessage(error: unknown): string {
     return String(error);
 }
 
+/**
+ * Repeatedly strips HTML/XML tags until fixed point and removes stray angle brackets.
+ */
+export function stripHtmlTags(input: string): string {
+    let prev: string;
+    let curr = input;
+    do {
+        prev = curr;
+        curr = curr.replace(/<[^>]*>/g, "");
+    } while (curr !== prev);
+    return curr.replace(/[<>]/g, "").trim();
+}
+
+/**
+ * Normalizes ISSN strings by stripping optional e-ISSN prefix and (online) suffix.
+ */
+export function cleanIssnNumber(input: string): string {
+    let curr = input.replace(/^(e-?issn:\s*)/i, "");
+    let prev: string;
+    do {
+        prev = curr;
+        curr = curr.replace(/\s*\(online\)/gi, "");
+    } while (curr !== prev);
+    return curr.trim();
+}

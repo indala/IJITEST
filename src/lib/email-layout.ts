@@ -32,6 +32,23 @@ export const JOURNAL_EMAIL_CONFIG: JournalEmailConfig = {
     accentColor: '#f8fafc',
 };
 
+export function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+export function sanitizeEmailHref(url: string): string {
+    const trimmed = url.trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+        return escapeHtml(trimmed);
+    }
+    return "#";
+}
+
 export interface MailLayoutOptions {
     title?: string | undefined;
     previewText?: string | undefined;
@@ -48,8 +65,8 @@ export function mailLayout(
 ): string {
     const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
     const logoUrl = `${baseUrl}${JOURNAL_EMAIL_CONFIG.logo}`;
-    const pageTitle = options?.title || `${JOURNAL_EMAIL_CONFIG.shortName} Editorial Notification`;
-    const previewText = options?.previewText || '';
+    const pageTitle = escapeHtml(options?.title || `${JOURNAL_EMAIL_CONFIG.shortName} Editorial Notification`);
+    const previewText = escapeHtml(options?.previewText || '');
 
     return `<!DOCTYPE html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -124,8 +141,8 @@ export function mailLayout(
 
                                         ${cta ? `
                                             <div style="text-align: center; margin-top: 36px; margin-bottom: 12px;">
-                                                <a href="${cta.url}" target="_blank" class="email-cta-btn" style="background-color: ${JOURNAL_EMAIL_CONFIG.primaryColor}; color: #ffffff; padding: 16px 36px; border-radius: 12px; text-decoration: none; font-weight: 700; display: inline-block; font-size: 15px; letter-spacing: 0.3px; box-shadow: 0 4px 14px rgba(109, 2, 2, 0.3);">
-                                                    ${cta.text} &rarr;
+                                                <a href="${sanitizeEmailHref(cta.url)}" target="_blank" class="email-cta-btn" style="background-color: ${JOURNAL_EMAIL_CONFIG.primaryColor}; color: #ffffff; padding: 16px 36px; border-radius: 12px; text-decoration: none; font-weight: 700; display: inline-block; font-size: 15px; letter-spacing: 0.3px; box-shadow: 0 4px 14px rgba(109, 2, 2, 0.3);">
+                                                    ${escapeHtml(cta.text)} &rarr;
                                                 </a>
                                             </div>
                                         ` : ''}
@@ -188,7 +205,7 @@ export function formatEmailBodyToHtml(rawText: string): string {
         const headingMatch = trimmed.match(/^(#{1,6})\s+([^\n]+)(?:\n([\s\S]*))?$/);
         if (headingMatch && headingMatch[1] && headingMatch[2]) {
             const level = headingMatch[1].length;
-            const headingText = headingMatch[2].trim();
+            const headingText = escapeHtml(headingMatch[2].trim());
             const remainder = headingMatch[3]?.trim();
             const tag = level <= 2 ? `h${level + 1}` : `h${level}`; // # -> h2, ## -> h3, ### -> h3
             const headingHtml = `<${tag} style="color: #0f172a; margin: 20px 0 8px 0; font-weight: 700; line-height: 1.35;">${headingText}</${tag}>`;
@@ -201,10 +218,10 @@ export function formatEmailBodyToHtml(rawText: string): string {
         const isBulletList = lines.every(l => /^[-*]\s+/.test(l.trim()));
         if (isBulletList && lines.length > 0) {
             const items = lines.map(l => {
-                const itemContent = l.trim().replace(/^[-*]\s+/, "");
+                const itemContent = escapeHtml(l.trim().replace(/^[-*]\s+/, ""));
                 const formattedItem = itemContent
                     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" style="color: #6d0202; text-decoration: underline; font-weight: 600; word-break: break-all;">$1</a>');
+                    .replace(/(https?:\/\/[^\s<"']+)/g, '<a href="$1" target="_blank" style="color: #6d0202; text-decoration: underline; font-weight: 600; word-break: break-all;">$1</a>');
                 return `<li>${formattedItem}</li>`;
             }).join("");
             return `<ul style="margin: 0 0 16px 20px; padding: 0; font-size: 15px; line-height: 1.75; color: #334155;">${items}</ul>`;
@@ -214,17 +231,17 @@ export function formatEmailBodyToHtml(rawText: string): string {
         if (trimmed.startsWith(">")) {
             const quoteContent = trimmed
                 .split("\n")
-                .map(line => line.replace(/^>\s?/, ""))
+                .map(line => escapeHtml(line.replace(/^>\s?/, "")))
                 .join("<br/>");
 
             return `<div class="email-blockquote" style="background-color: #fdf2f2; border-left: 4px solid #6d0202; padding: 16px 20px; border-radius: 0 10px 10px 0; margin: 20px 0; font-style: italic; color: #374151; font-size: 14px; line-height: 1.65;">${quoteContent}</div>`;
         }
 
         // Format inline elements: **bold** and http(s):// links
-        const formatted = trimmed
+        const formatted = escapeHtml(trimmed)
             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
             .replace(/__(.*?)__/g, '<strong>$1</strong>')
-            .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" style="color: #6d0202; text-decoration: underline; font-weight: 600; word-break: break-all;">$1</a>')
+            .replace(/(https?:\/\/[^\s<"']+)/g, '<a href="$1" target="_blank" style="color: #6d0202; text-decoration: underline; font-weight: 600; word-break: break-all;">$1</a>')
             .replace(/\n/g, '<br/>');
 
         return `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.75; color: #334155;">${formatted}</p>`;
@@ -242,16 +259,16 @@ export function emailManuscriptCard(props: {
     return `<div class="email-card-box" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px 24px; margin: 24px 0; border-left: 5px solid #6d0202; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
             <span style="font-size: 11px; font-weight: 800; color: #6d0202; text-transform: uppercase; letter-spacing: 1px;">
-                Manuscript ${props.paperId}
+                Manuscript ${escapeHtml(props.paperId)}
             </span>
             ${props.statusBadge ? `
                 <span style="background: #f1f5f9; color: #475569; padding: 3px 10px; border-radius: 9999px; font-size: 10px; font-weight: 700; text-transform: uppercase;">
-                    ${props.statusBadge}
+                    ${escapeHtml(props.statusBadge)}
                 </span>
             ` : ''}
         </div>
         <h3 class="email-card-title" style="margin: 0; color: #0f172a; font-size: 16px; font-weight: 700; line-height: 1.45;">
-            ${props.title}
+            ${escapeHtml(props.title)}
         </h3>
     </div>`;
 }

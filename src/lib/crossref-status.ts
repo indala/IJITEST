@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 function normalizeTitle(title: string): string {
     return title.toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -56,7 +57,7 @@ export function parseCrossrefSubmissionReport(reportText: string): CrossrefRepor
         let errorMsg = generalMsg;
         if (!errorMsg && failureDiagMatch) {
             const innerMsg = failureDiagMatch[1]!.match(/<msg>([\s\S]*?)<\/msg>/i);
-            errorMsg = innerMsg ? innerMsg[1]!.trim() : failureDiagMatch[1]!.replace(/<[^>]+>/g, "").trim();
+            errorMsg = innerMsg ? innerMsg[1]!.trim() : stripHtmlTags(failureDiagMatch[1]!);
         }
         return {
             status: "failed",

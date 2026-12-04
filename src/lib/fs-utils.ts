@@ -24,7 +24,7 @@ export async function safeDeleteFile(fileUrl: string | null | undefined): Promis
     try {
         await getStorageServiceClient().deleteFile(fileUrl);
     } catch (error) {
-        console.error(`Error deleting file ${fileUrl}:`, error);
+        console.error("Error deleting file:", fileUrl, error);
     }
 }
 

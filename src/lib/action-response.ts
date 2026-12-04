@@ -41,7 +41,7 @@ export function serverError<T = void>(
     context?: string
 ): ActionResponse<T> {
     const realMessage = error instanceof Error ? error.message : String(error);
-    console.error(`[Server Error]${context ? ` [${context}]` : ''}:`, realMessage,
+    console.error("[Server Error]", context ?? "", realMessage,
         error instanceof Error ? '\n' + error.stack : '');
 
     // Provide a generic user-safe message based on context

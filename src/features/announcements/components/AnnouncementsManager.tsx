@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AnnouncementEditor } from "@/components/admin/AnnouncementEditor";
 import { announcementContentToHtml } from "@/lib/announcement-content";
+import { stripHtmlTags } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -525,7 +526,7 @@ export default function AnnouncementsManager() {
                                 placeholder="Detailed announcement, topics of interest, submission deadlines, instructions..."
                                 disabled={submitting}
                             />
-                            <input id="ann-desc" type="text" value={description.replace(/<[^>]*>/g, "").trim()} readOnly required className="sr-only" aria-hidden="true" tabIndex={-1} />
+                            <input id="ann-desc" type="text" value={stripHtmlTags(description)} readOnly required className="sr-only" aria-hidden="true" tabIndex={-1} />
                         </div>
 
                         {/* Banner Image Upload with storage-service preview */}

@@ -36,9 +36,16 @@ function sanitizeTag(match: string): string {
 }
 
 export function sanitizeAnnouncementHtml(value: string): string {
-    return value
-        .replace(/<!--[\s\S]*?-->/g, "")
+    let cleaned = value;
+    let prev: string;
+    do {
+        prev = cleaned;
+        cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, "");
+    } while (cleaned !== prev);
+    return cleaned
+        .replace(/<!--|-->/g, "")
         .replace(/<[^>]*>/g, sanitizeTag)
+        .replace(/<(?!\/?(?:a|blockquote|br|em|h3|h4|li|ol|p|span|strong|u|ul)(?:\s|>))/gi, "&lt;")
         .trim();
 }
 

@@ -1,11 +1,12 @@
 import { getSettingsData } from '@/actions/settings';
+import { cleanIssnNumber } from '@/lib/utils';
 
 export default async function TopBar() {
     const settings = await getSettingsData();
     const journalName = settings['journalName'] || 'International Journal of Innovative Trends in Engineering Science and Technology';
     const publisherName = settings['publisherName'];
     const issnNumber = settings['issnNumber'];
-    const cleanIssn = (issnNumber || '3139-6887').replace(/\s*\(online\)/i, '').trim();
+    const cleanIssn = cleanIssnNumber(issnNumber || '3139-6887');
 
     return (
         <div className="bg-primary text-white py-2 sm:py-3 px-2 lg:px-4 border-b border-white/10 relative overflow-hidden">

@@ -1,3 +1,4 @@
+import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI } from "@/db/types";
 import { escapeXml } from "@/lib/crossref-generator";
 
@@ -40,7 +41,7 @@ export function generateRssFeed({ settings, papers, feedUrl }: GenerateFeedOptio
 
     const itemsXml = papers.map((paper) => {
         const canonicalUrl = `${baseUrl}/archives/volume${paper.volumeNumber}/issue${paper.issueNumber}/${paper.paperId}`;
-        const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+        const cleanAbstract = stripHtmlTags(paper.abstract || '');
         const authorString = (Array.isArray(paper.authorsList) && paper.authorsList.length > 0)
             ? paper.authorsList.join(', ')
             : paper.authorName;
@@ -92,7 +93,7 @@ export function generateAtomFeed({ settings, papers, feedUrl }: GenerateFeedOpti
 
     const entriesXml = papers.map((paper) => {
         const canonicalUrl = `${baseUrl}/archives/volume${paper.volumeNumber}/issue${paper.issueNumber}/${paper.paperId}`;
-        const cleanAbstract = (paper.abstract || '').replace(/<[^>]*>?/gm, '').trim();
+        const cleanAbstract = stripHtmlTags(paper.abstract || '');
 
         const publishedIso = toIso8601(paper.publishedAt || paper.issueDatePublished, paper.publicationYear || undefined);
         const updatedIso = toIso8601(paper.updatedAt || paper.publishedAt, paper.publicationYear || undefined);
