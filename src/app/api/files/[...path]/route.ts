@@ -95,6 +95,7 @@ async function serveFile(relativePath: string) {
     };
 
     const safeFilename = path.basename(relativePath).replace(/["\r\n]/g, '');
+    const disposition = ext === '.svg' ? 'attachment' : 'inline';
 
     // Attempt zero-buffer direct stream piping from storage-service
     try {
@@ -110,7 +111,7 @@ async function serveFile(relativePath: string) {
         if (storageRes.ok && storageRes.body) {
             const responseHeaders: Record<string, string> = {
                 'Content-Type': mimeTypes[ext] || storageRes.headers.get('content-type') || 'application/octet-stream',
-                'Content-Disposition': `inline; filename="${safeFilename}"`,
+                'Content-Disposition': `${disposition}; filename="${safeFilename}"`,
                 'X-Frame-Options': 'SAMEORIGIN',
                 'Content-Security-Policy': "frame-ancestors 'self' https://indala.vercel.app",
             };
@@ -140,14 +141,18 @@ async function serveFile(relativePath: string) {
 
     // Fallback for public static assets stored locally in public/
     try {
-        const localPublicPath = path.resolve(process.cwd(), 'public', cleanRelativePath);
+        const publicRoot = path.resolve(process.cwd(), 'public');
+        const localPublicPath = path.resolve(publicRoot, cleanRelativePath);
+        if (!localPublicPath.startsWith(publicRoot + path.sep)) {
+            return new NextResponse("Forbidden", { status: 403 });
+        }
         const fs = await import('fs/promises');
         const fileBuffer = await fs.readFile(localPublicPath);
 
         return new NextResponse(new Uint8Array(fileBuffer), {
             headers: {
                 'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-                'Content-Disposition': `inline; filename="${safeFilename}"`,
+                'Content-Disposition': `${disposition}; filename="${safeFilename}"`,
                 'X-Frame-Options': 'SAMEORIGIN',
                 'Content-Security-Policy': "frame-ancestors 'self' https://indala.vercel.app",
                 ...((cleanRelativePath.startsWith('published/') || cleanRelativePath.startsWith('issues/'))

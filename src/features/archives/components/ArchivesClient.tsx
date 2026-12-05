@@ -124,7 +124,7 @@ export default function ArchivesClient({ mode = 'archive', initialPapers }: Arch
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
                 {/* Sticky Navigation Tree */}
-                <aside className="lg:col-span-4 order-2 lg:order-2 lg:sticky lg:top-24 max-h-[calc(100vh-120px)] overflow-y-auto no-scrollbar scroll-smooth">
+                <aside className="lg:col-span-4 order-2 lg:order-2 lg:sticky lg:top-24 max-h-[calc(100dvh-120px)] overflow-y-auto no-scrollbar scroll-smooth">
                     <div className="space-y-4 pr-1">
                         <div className="space-y-2.5">
                             <div className="flex items-center gap-2 pl-3 border-l-2 border-primary">

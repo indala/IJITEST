@@ -255,7 +255,7 @@ export function LiveChatContent() {
   };
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row gap-4 h-[calc(100vh-140px)] md:h-[calc(100vh-220px)] min-h-0 bg-slate-900/10 rounded-2xl overflow-hidden">
+    <div className="flex-1 flex flex-col md:flex-row gap-4 h-[calc(100dvh-140px)] md:h-[calc(100dvh-220px)] min-h-0 bg-slate-900/10 rounded-2xl overflow-hidden">
       
       {/* 👥 Left Panel: Users & Search */}
       <div className={cn(

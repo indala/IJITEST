@@ -46,7 +46,7 @@ export function ScrollSpyNav({
             data-lenis-prevent
             aria-label="Quick Navigation"
             className={cn(
-                "space-y-0.5 relative border-l border-border/70 pl-3 max-h-[calc(100vh-12rem)] overflow-y-auto pr-1 scroll-smooth",
+                "space-y-0.5 relative border-l border-border/70 pl-3 max-h-[calc(100dvh-12rem)] overflow-y-auto pr-1 scroll-smooth",
                 className
             )}
         >

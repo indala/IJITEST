@@ -80,7 +80,7 @@ export function NavbarLinks({ isScrolled }: NavbarLinksProps) {
                                 transition={{ duration: 0.15, ease: "easeOut" }}
                                 className={`absolute top-[calc(100%-2px)] ${
                                     item.isMegaMenu
-                                        ? "left-1/2 -translate-x-1/2 w-[760px] xl:w-[820px] 2xl:w-[880px] p-3.5"
+                                        ? "left-1/2 -translate-x-1/2 w-[760px] xl:w-[820px] 2xl:w-[880px] max-w-[calc(100vw-2rem)] p-3.5"
                                         : isAlignRight
                                             ? "right-0 left-auto w-64 2xl:w-72 py-2"
                                             : "left-0 xl:left-[-10px] w-64 2xl:w-72 py-2"
