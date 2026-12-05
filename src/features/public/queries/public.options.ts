@@ -54,10 +54,10 @@ export const publicQueryOptions = {
         gcTime: QUERY_GC_TIMES.short,
     }),
 
-    track: (paperId: string, email?: string, enabled = false) => queryOptions({
-        queryKey: publicKeys.track(paperId, email ?? ""),
-        queryFn: () => unwrapAction(() => trackManuscript(paperId, email)),
-        enabled: enabled && Boolean(paperId),
+    track: (paperId: string, email: string, verificationCode?: string, enabled = false) => queryOptions({
+        queryKey: publicKeys.track(paperId, email),
+        queryFn: () => unwrapAction(() => trackManuscript(paperId, email, verificationCode)),
+        enabled: enabled && Boolean(paperId) && Boolean(email),
         staleTime: 0,
         retry: false,
     }),

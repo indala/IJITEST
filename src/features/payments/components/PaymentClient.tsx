@@ -8,11 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import PageHeader from "@/components/layout/PageHeader";
-import { useTrackManuscript } from '@/features/public';
+import { getPaymentPageContext, requestPaymentAccessVerification, verifyPaymentAccess, type PaymentPageContext } from '@/actions/payments';
 import Script from 'next/script';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
-import { verifyPaymentAccess } from '@/actions/payments';
 
 const RazorpayPayment = dynamic(() => import('@/features/submissions/components/RazorpayPayment'), { ssr: false });
 const PayPalPayment = dynamic(() => import('@/features/payments/components/PayPalPayment'), { ssr: false });
@@ -25,33 +24,90 @@ export default function PaymentClient({ id }: { id: string }) {
     const tokenFromUrl = searchParams.get('token') || '';
     const emailFromUrl = searchParams.get('email') || '';
 
-    const { data: queryData, isLoading: loading, error: queryError } = useTrackManuscript(id, "", true);
-    const manuscript = queryData?.manuscript ?? null;
+    const [context, setContext] = useState<PaymentPageContext | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [queryError, setQueryError] = useState<string>("");
     const [paid, setPaid] = useState(false);
-    const [gateway, setGateway] = useState<'razorpay' | 'paypal'>(
-        manuscript?.paymentCurrency === 'USD' ? 'paypal' : 'razorpay'
-    );
+
+    const manuscript = context && context.verified ? context.manuscript : null;
+    const [gateway, setGateway] = useState<'razorpay' | 'paypal'>('razorpay');
 
     const [verifiedToken, setVerifiedToken] = useState<string>(tokenFromUrl);
     const [verifiedEmail, setVerifiedEmail] = useState<string>(emailFromUrl);
     const [emailInput, setEmailInput] = useState<string>(emailFromUrl || "");
+    const [verificationCode, setVerificationCode] = useState("");
+    const [codeSent, setCodeSent] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [verifyError, setVerifyError] = useState("");
 
-    const isVerified = Boolean(verifiedToken || tokenFromUrl);
+    const isVerified = Boolean((context?.verified && (verifiedToken || context.token)) || tokenFromUrl);
 
     useEffect(() => {
-        if (manuscript && !isVerified && emailFromUrl) {
-            verifyPaymentAccess(manuscript.paperId, emailFromUrl)
-                .then((res) => {
-                    if (res.success && res.data) {
+        let active = true;
+        void (async () => {
+            try {
+                const res = await getPaymentPageContext(id, verifiedToken || tokenFromUrl || undefined);
+                if (!active) return;
+                if (res.success && res.data) {
+                    setQueryError("");
+                    setContext(res.data);
+                    if (res.data.verified) {
                         setVerifiedToken(res.data.token);
-                        setVerifiedEmail(emailFromUrl);
+                        if (res.data.manuscript.paymentCurrency === 'USD') {
+                            setGateway('paypal');
+                        }
                     }
-                })
-                .catch(() => {});
+                } else {
+                    setQueryError(!res.success ? res.error : "Manuscript not found or invalid link.");
+                }
+            } catch {
+                if (active) setQueryError("Failed to fetch manuscript details.");
+            } finally {
+                if (active) setLoading(false);
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [id, verifiedToken, tokenFromUrl]);
+
+    const handlePaymentAccessVerification = async (paperId: string) => {
+        setVerifying(true);
+        setVerifyError("");
+        try {
+            if (!codeSent) {
+                const request = await requestPaymentAccessVerification(paperId, emailInput.trim());
+                if (request.success) {
+                    setCodeSent(true);
+                    toast.success("Verification code sent", {
+                        description: "Check the registered corresponding author email.",
+                    });
+                } else {
+                    setVerifyError(request.error);
+                }
+                return;
+            }
+
+            const result = await verifyPaymentAccess(
+                paperId,
+                emailInput.trim(),
+                verificationCode.trim(),
+            );
+            if (result.success && result.data) {
+                setVerifiedToken(result.data.token);
+                setVerifiedEmail(emailInput.trim());
+                toast.success("Payment access verified.");
+            } else if (!result.success) {
+                setVerifyError(result.error);
+            } else {
+                setVerifyError("Verification failed. Please try again.");
+            }
+        } catch {
+            setVerifyError("Verification failed. Please try again.");
+        } finally {
+            setVerifying(false);
         }
-    }, [manuscript, isVerified, emailFromUrl]);
+    };
 
     const defaultApc = parseFloat(settings['apcInr'] || '2500');
     const rawPaymentAmount = manuscript?.paymentAmount ? parseFloat(manuscript.paymentAmount) : NaN;
@@ -63,8 +119,8 @@ export default function PaymentClient({ id }: { id: string }) {
     const hasDiscount = !isNaN(rawPaymentAmount) && rawPaymentAmount < defaultApc;
 
     const error = queryError
-        ? "Failed to fetch manuscript details."
-        : (!manuscript && !loading ? "Manuscript not found or invalid link." : "");
+        ? queryError
+        : (!context && !loading ? "Manuscript not found or invalid link." : "");
 
     // Real payment is handled by the RazorpayPayment component
     // handlePayment removed as it was a mock
@@ -121,6 +177,58 @@ export default function PaymentClient({ id }: { id: string }) {
                 <div className="pt-8 space-y-4">
                     <Button asChild className="h-10 w-full bg-primary hover:bg-primary/90 text-white font-bold text-label rounded-lg shadow-sm transition-all">
                         <Link href="/">Return home</Link>
+                    </Button>
+                </div>
+            </div>
+        </div>
+    );
+
+    if (context && !context.verified) return (
+        <div className="min-h-screen flex items-center justify-center bg-background p-6">
+            <div className="max-w-md w-full bg-card border border-border/50 rounded-xl p-8 shadow-sm space-y-5 border-l-4 border-l-secondary">
+                <div className="flex items-center gap-2 text-primary font-bold text-lg">
+                    <ShieldCheck className="w-5 h-5 text-secondary" />
+                    <span>Author Verification Required</span>
+                </div>
+                <p className="text-body-sm text-muted-foreground m-0 leading-relaxed">
+                    To access the APC invoice and payment portal for manuscript <strong>{context.paperId}</strong>, verify the registered corresponding author email:
+                </p>
+                <div className="space-y-3">
+                    <Input
+                        type="email"
+                        placeholder="author@example.com"
+                        value={emailInput}
+                        onChange={(e) => {
+                            setEmailInput(e.target.value);
+                            setCodeSent(false);
+                            setVerificationCode("");
+                            setVerifyError("");
+                        }}
+                        className="bg-background text-body-sm"
+                    />
+                    {codeSent && (
+                        <Input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            placeholder="6-digit verification code"
+                            value={verificationCode}
+                            onChange={(e) => setVerificationCode(e.target.value)}
+                            maxLength={6}
+                            className="bg-background text-body-sm"
+                        />
+                    )}
+                    {verifyError && (
+                        <p className="text-meta text-destructive font-semibold m-0">{verifyError}</p>
+                    )}
+                    <Button
+                        type="button"
+                        disabled={verifying || !emailInput.trim() || (codeSent && !verificationCode.trim())}
+                        onClick={() => handlePaymentAccessVerification(context.paperId)}
+                        className="w-full bg-primary hover:bg-primary/90 text-white font-semibold text-label h-10 rounded-lg cursor-pointer"
+                    >
+                        {verifying ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
+                        {codeSent ? "Verify Code & Unlock Payment" : "Send Verification Code"}
                     </Button>
                 </div>
             </div>
@@ -283,13 +391,18 @@ export default function PaymentClient({ id }: { id: string }) {
                                                         setVerifying(true);
                                                         setVerifyError("");
                                                         try {
-                                                            const res = await verifyPaymentAccess(manuscript.paperId, emailInput.trim());
-                                                            if (res.success && res.data) {
+                                                            const res = codeSent
+                                                                ? await verifyPaymentAccess(manuscript.paperId, emailInput.trim(), verificationCode.trim())
+                                                                : await requestPaymentAccessVerification(manuscript.paperId, emailInput.trim());
+                                                            if (res.success && res.data && "token" in res.data) {
                                                                 setVerifiedToken(res.data.token);
                                                                 setVerifiedEmail(emailInput.trim());
-                                                                toast.success("Author email verified successfully!");
+                                                                toast.success("Payment access verified.");
+                                                            } else if (res.success) {
+                                                                setCodeSent(true);
+                                                                toast.success("Verification code sent. Check your email.");
                                                             } else {
-                                                                setVerifyError(!res.success ? res.error : "Email does not match registered author.");
+                                                                setVerifyError(res.error);
                                                             }
                                                         } catch {
                                                             setVerifyError("Verification failed. Please try again.");

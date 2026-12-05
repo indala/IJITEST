@@ -4,7 +4,8 @@ import "server-only"
 import { db } from "@/lib/db";
 import { sql, eq, and, desc, inArray, count } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
-import { invalidateReviewerAssignmentsCount, invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount, createNotification } from "./notifications";
+import { invalidateReviewerAssignmentsCount, invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { 
@@ -18,7 +19,7 @@ import {
     userProfiles,
     userInvitations,
 } from "@/db/schema";
-import { logSubmissionEvent } from "./event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 
 import crypto from "crypto";
 import { getServerSession } from "@/lib/auth";

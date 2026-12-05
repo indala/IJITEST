@@ -17,7 +17,7 @@ import { getSettingsData } from "@/actions/settings";
 import { generateCrossRefXml } from "@/lib/crossref-generator";
 import { getCrossrefConfig, getZenodoConfig } from "@/lib/doi-config";
 import { isValidDoi, normalizeDoi } from "@/lib/doi-config";
-import { logSubmissionEvent } from "@/actions/event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { downloadFileFromStorage, triggerPdfBranding } from "@/lib/fs-utils";
 import { revalidatePath } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";

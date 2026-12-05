@@ -1,7 +1,7 @@
 import { 
   mysqlTable, int, mysqlEnum, varchar, timestamp, 
   text, index, uniqueIndex, unique, decimal, date, boolean, bigint,
-  primaryKey, json
+  primaryKey, json, double
 } from "drizzle-orm/mysql-core";
 import { relations } from "drizzle-orm";
 
@@ -259,6 +259,8 @@ export const submissionVersionsRelations = relations(submissionVersions, ({ one,
     }),
     files: many(submissionFiles),
     reviewAssignments: many(reviewAssignments),
+    referenceExtractionRuns: many(referenceExtractionRuns),
+    references: many(submissionReferences),
 }));
 
 // 📂 6. SUBMISSION FILES
@@ -881,3 +883,116 @@ export const usageStatsRelations = relations(usageStats, ({ one }) => ({
     }),
 }));
 
+// 📚 21. REFERENCE EXTRACTION RUNS & EXTRACTED REFERENCES (Version-Aware)
+export const referenceExtractionRuns = mysqlTable("reference_extraction_runs", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    submissionId: int("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
+    versionId: int("version_id").notNull().references(() => submissionVersions.id, { onDelete: "cascade" }),
+    sourceFileId: int("source_file_id").references(() => submissionFiles.id, { onDelete: "set null" }),
+    triggeredByUserId: varchar("triggered_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    status: mysqlEnum("status", [
+        "pending",
+        "completed",
+        "completed_with_warnings",
+        "scanned_no_text",
+        "failed",
+    ]).default("pending").notNull(),
+    parserName: varchar("parser_name", { length: 50 }).default("grobid").notNull(),
+    parserVersion: varchar("parser_version", { length: 50 }),
+    sourceFormat: mysqlEnum("source_format", ["docx", "pdf"]),
+    usedCachedPdf: boolean("used_cached_pdf").default(false).notNull(),
+    pageCount: int("page_count").default(0).notNull(),
+    referenceCount: int("reference_count").default(0).notNull(),
+    warnings: json("warnings").$type<string[]>(),
+    errorMessage: text("error_message"),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    completedAt: timestamp("completed_at"),
+}, (table) => [
+    index("idx_ref_run_submission").on(table.submissionId),
+    index("idx_ref_run_version").on(table.versionId),
+]);
+
+export const referenceExtractionRunsRelations = relations(referenceExtractionRuns, ({ one, many }) => ({
+    submission: one(submissions, {
+        fields: [referenceExtractionRuns.submissionId],
+        references: [submissions.id],
+    }),
+    version: one(submissionVersions, {
+        fields: [referenceExtractionRuns.versionId],
+        references: [submissionVersions.id],
+    }),
+    sourceFile: one(submissionFiles, {
+        fields: [referenceExtractionRuns.sourceFileId],
+        references: [submissionFiles.id],
+    }),
+    triggeredBy: one(users, {
+        fields: [referenceExtractionRuns.triggeredByUserId],
+        references: [users.id],
+    }),
+    references: many(submissionReferences),
+}));
+
+export const submissionReferences = mysqlTable("submission_references", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    runId: int("run_id").notNull().references(() => referenceExtractionRuns.id, { onDelete: "cascade" }),
+    submissionId: int("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
+    versionId: int("version_id").notNull().references(() => submissionVersions.id, { onDelete: "cascade" }),
+    sequenceNumber: int("sequence_number").notNull(),
+    rawText: text("raw_text").notNull(),
+    title: text("title"),
+    authors: json("authors").$type<Array<{
+        fullName: string;
+        firstName: string | null;
+        middleName: string | null;
+        lastName: string | null;
+    }>>(),
+    year: int("year"),
+    journalOrConference: text("journal_or_conference"),
+    publisher: varchar("publisher", { length: 255 }),
+    volume: varchar("volume", { length: 50 }),
+    issue: varchar("issue", { length: 50 }),
+    pages: varchar("pages", { length: 100 }),
+    doi: varchar("doi", { length: 255 }),
+    normalizedDoi: varchar("normalized_doi", { length: 255 }),
+    isbn: varchar("isbn", { length: 64 }),
+    issn: varchar("issn", { length: 64 }),
+    url: varchar("url", { length: 1000 }),
+    sourceLocation: varchar("source_location", { length: 100 }),
+    confidence: double("confidence").default(0).notNull(),
+    warnings: json("warnings").$type<string[]>(),
+    verificationStatus: mysqlEnum("verification_status", [
+        "unverified",
+        "confirmed",
+        "uncertain",
+        "unmatched",
+    ]).default("unverified").notNull(),
+    matchedSource: varchar("matched_source", { length: 30 }),
+    externalMetadata: json("external_metadata").$type<Record<string, unknown>>(),
+    verifiedByUserId: varchar("verified_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    uniqueIndex("idx_sub_ref_run_seq").on(table.runId, table.sequenceNumber),
+    index("idx_sub_ref_version").on(table.versionId),
+    index("idx_sub_ref_submission").on(table.submissionId),
+]);
+
+export const submissionReferencesRelations = relations(submissionReferences, ({ one }) => ({
+    run: one(referenceExtractionRuns, {
+        fields: [submissionReferences.runId],
+        references: [referenceExtractionRuns.id],
+    }),
+    submission: one(submissions, {
+        fields: [submissionReferences.submissionId],
+        references: [submissions.id],
+    }),
+    version: one(submissionVersions, {
+        fields: [submissionReferences.versionId],
+        references: [submissionVersions.id],
+    }),
+    verifiedBy: one(users, {
+        fields: [submissionReferences.verifiedByUserId],
+        references: [users.id],
+    }),
+}));

@@ -25,8 +25,9 @@ export function useLatestIssue() {
 
 export function useTrackManuscript(
     paperId: string,
-    email?: string,
+    email: string,
+    verificationCode?: string,
     enabled = false,
 ) {
-    return useQuery(publicQueryOptions.track(paperId, email, enabled));
+    return useQuery(publicQueryOptions.track(paperId, email, verificationCode, enabled));
 }

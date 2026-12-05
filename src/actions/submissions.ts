@@ -16,7 +16,7 @@ import {
     publications,
 } from "@/db/schema";
 import { rebrandPublishedPaperWithDoi } from "@/lib/publication-branding";
-import { logSubmissionEvent } from "./event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 import type { SubmissionUI } from "@/db/contracts";
 import type { EditorialDecision } from "@/db/types";
 import {
@@ -27,7 +27,8 @@ import {
 } from "@/lib/action-response";
 import { revalidatePath } from "next/cache";
 import { purgeCacheTags } from "@/lib/cache-invalidation";
-import { invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount, invalidateReviewerAssignmentsCount, createNotification } from "./notifications";
+import { invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount, invalidateReviewerAssignmentsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { eq, desc, and, inArray } from "drizzle-orm";
