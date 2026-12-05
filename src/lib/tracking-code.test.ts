@@ -20,6 +20,14 @@ test("normalizes paperId and email casing/whitespace consistently for rate limit
         buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "tracking"),
         buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "payment"),
     );
+    assert.notEqual(
+        buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "revision"),
+        buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "final"),
+    );
+    assert.notEqual(
+        buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "revision"),
+        buildTrackingIdentifier("IJITEST-2026-001", "author@example.com", "tracking"),
+    );
 });
 
 test("verification code hashes are bound to the manuscript + email identifier", () => {

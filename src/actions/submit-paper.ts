@@ -28,6 +28,15 @@ import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
 import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 import { CREDIT_ROLES } from "@/lib/credit-roles";
 import { isValidOrcid, normalizeOrcid } from "@/lib/orcid";
+import { getServerSession } from "@/lib/auth";
+import { canReuseExistingAuthorAccount } from "@/lib/submission-identity";
+
+class ExistingAuthorAuthenticationRequiredError extends Error {
+    constructor() {
+        super("We could not associate this submission with an authenticated author account. Sign in using the corresponding-author email, or contact the editorial office for assistance.");
+        this.name = "ExistingAuthorAuthenticationRequiredError";
+    }
+}
 
 const phoneRegex = /^[+]?[\d\s\-().]{7,25}$/;
 const creditRoleSchema = z.enum(CREDIT_ROLES);
@@ -81,7 +90,7 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
         // 1. Validation (Mapping snake_case FormData to camelCase Schema)
         const rawData = {
             authorName: (formData.get("authorName") as string | null)?.trim() ?? "",
-            authorEmail: (formData.get("authorEmail") as string | null)?.trim() ?? "",
+            authorEmail: (formData.get("authorEmail") as string | null)?.trim().toLowerCase() ?? "",
             authorPhone: (formData.get("authorPhone") as string | null)?.trim() ?? "",
             authorDesignation: (formData.get("authorDesignation") as string | null)?.trim() ?? "",
             affiliation: (formData.get("affiliation") as string | null)?.trim() ?? "",
@@ -117,6 +126,11 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
                 : issueMessage;
             return { success: false, error: errorMsg };
         }
+        const session = await getServerSession();
+        if (session && session.user.email.trim().toLowerCase() !== validated.data.authorEmail) {
+            return { success: false, error: "The submission email must match the email address of your signed-in account." };
+        }
+
         const submissionRate = await checkRateLimit({
             key: `submit:${validated.data.authorEmail.toLowerCase().trim()}`,
             max: 2,
@@ -195,6 +209,13 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
             } else {
                 const existingUser = existingUsers[0];
                 if (!existingUser) throw new Error("Critical: User not found despite query results.");
+                if (!canReuseExistingAuthorAccount(
+                    session ? { id: session.user.id, email: session.user.email } : null,
+                    existingUser,
+                    validated.data.authorEmail,
+                )) {
+                    throw new ExistingAuthorAuthenticationRequiredError();
+                }
                 userId = existingUser.id;
                 // Update profile with latest info
                 await tx.update(userProfiles)
@@ -489,6 +510,9 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
         return { success: true, data: { paperId: result.paperId } };
 
     } catch (error) {
+        if (error instanceof ExistingAuthorAuthenticationRequiredError) {
+            return { success: false, error: error.message };
+        }
         console.error("Submission Failure:", error);
         return serverError(error, "submit paper");
     }

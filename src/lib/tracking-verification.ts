@@ -12,6 +12,7 @@ import {
     normalizePaperId,
     normalizeTrackingEmail,
     timingSafeEqualHex,
+    type TrackingVerificationPurpose,
 } from "./tracking-code";
 
 export {
@@ -34,7 +35,7 @@ interface StoredTrackingVerification {
 export async function issueTrackingVerification(
     paperId: string,
     email: string,
-    purpose: "tracking" | "payment" = "tracking",
+    purpose: TrackingVerificationPurpose = "tracking",
 ): Promise<{ code: string; expiresAt: Date }> {
     const identifier = buildTrackingIdentifier(paperId, email, purpose);
     const code = generateTrackingCode();
@@ -67,7 +68,8 @@ export async function consumeTrackingVerification(
     paperId: string,
     email: string,
     code: string,
-    purpose: "tracking" | "payment" = "tracking",
+    purpose: TrackingVerificationPurpose = "tracking",
+    consumeOnSuccess = true,
 ): Promise<{ valid: boolean; reason?: "missing" | "expired" | "invalid" | "too_many_attempts" }> {
     const cleanCode = (code || "").trim();
     if (!cleanCode) {
@@ -134,7 +136,9 @@ export async function consumeTrackingVerification(
         }
 
         // The row lock makes successful consumption single-use under concurrent requests.
-        await tx.delete(authVerifications).where(eq(authVerifications.id, row.id));
+        if (consumeOnSuccess) {
+            await tx.delete(authVerifications).where(eq(authVerifications.id, row.id));
+        }
         return { valid: true };
     });
 }

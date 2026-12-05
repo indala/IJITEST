@@ -26,6 +26,14 @@ import {
 } from "./notifications";
 import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
+import { escapeHtml } from "@/lib/email-layout";
+import {
+    consumeTrackingVerification,
+    issueTrackingVerification,
+    normalizePaperId,
+    normalizeTrackingEmail,
+} from "@/lib/tracking-verification";
+import type { TrackingVerificationPurpose } from "@/lib/tracking-code";
 
 export interface ManuscriptVerificationResult {
     submissionId: number;
@@ -41,17 +49,99 @@ export interface ManuscriptVerificationResult {
     hasPayment?: boolean;
 }
 
+async function requestAuthorSubmissionVerification(
+    paperId: string,
+    authorEmail: string,
+    purpose: Extract<TrackingVerificationPurpose, "revision" | "final">,
+): Promise<ActionResponse<{ sent: boolean }>> {
+    try {
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
+        if (!cleanPaperId || !cleanEmail) {
+            return actionError("Manuscript ID and corresponding author email are required.");
+        }
+
+        const rate = await checkRateLimit({
+            key: `author-submit-code:${purpose}:${cleanPaperId}:${cleanEmail}`,
+            max: 3,
+            windowMs: 5 * 60_000,
+        });
+        if (!rate.allowed) {
+            return actionError(`Too many verification requests. Please wait ${rate.retryAfterSeconds} seconds.`);
+        }
+
+        const [manuscript] = await db.select({
+            paperId: submissions.paperId,
+            status: submissions.status,
+            authorEmail: users.email,
+            authorName: userProfiles.fullName,
+        })
+            .from(submissions)
+            .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
+            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
+            .where(eq(submissions.paperId, cleanPaperId))
+            .limit(1);
+
+        const eligible = manuscript && normalizeTrackingEmail(manuscript.authorEmail) === cleanEmail &&
+            (purpose === "revision"
+                ? manuscript.status === "revisionRequested"
+                : manuscript.status === "accepted" || manuscript.status === "paymentPending");
+
+        if (eligible && manuscript) {
+            const { code } = await issueTrackingVerification(cleanPaperId, cleanEmail, purpose);
+            try {
+                await sendEmail({
+                    to: manuscript.authorEmail,
+                    subject: `[IJITEST] ${purpose === "revision" ? "Revision" : "Final Submission"} Verification Code (${cleanPaperId})`,
+                    html: `
+                        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                            <h2 style="color: #1e3a8a; margin-top: 0;">Author Submission Verification</h2>
+                            <p>Dear ${escapeHtml(manuscript.authorName || "Author")},</p>
+                            <p>Use this code to authorize the ${purpose === "revision" ? "revised manuscript" : "final camera-ready"} submission for <strong>${escapeHtml(cleanPaperId)}</strong>.</p>
+                            <div style="margin: 20px 0; padding: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 6px; font-family: monospace;">${code}</div>
+                            <p>This code expires in 15 minutes and can authorize one submission only. If you did not request it, ignore this email.</p>
+                        </div>
+                    `,
+                });
+            } catch (mailError) {
+                console.error("Failed to send author submission verification email:", mailError);
+            }
+        }
+
+        // Do not disclose whether a manuscript ID or email exists.
+        return actionSuccess({ sent: true });
+    } catch (error) {
+        console.error("Request Author Submission Verification Error:", error);
+        return serverError(error, "request author submission verification");
+    }
+}
+
+export async function requestRevisionVerification(
+    paperId: string,
+    authorEmail: string,
+): Promise<ActionResponse<{ sent: boolean }>> {
+    return requestAuthorSubmissionVerification(paperId, authorEmail, "revision");
+}
+
+export async function requestFinalSubmissionVerification(
+    paperId: string,
+    authorEmail: string,
+): Promise<ActionResponse<{ sent: boolean }>> {
+    return requestAuthorSubmissionVerification(paperId, authorEmail, "final");
+}
+
 /**
  * Verifies a manuscript's eligibility for a Revised Submission.
  * Checks that the paper exists, matching correspondent email, and is in 'revisionRequested' status.
  */
 export async function verifyManuscriptForRevision(
     paperId: string,
-    authorEmail: string
+    authorEmail: string,
+    verificationCode: string,
 ): Promise<ActionResponse<ManuscriptVerificationResult>> {
     try {
-        const cleanPaperId = paperId?.trim();
-        const cleanEmail = authorEmail?.trim().toLowerCase();
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
 
         if (!cleanPaperId || !cleanEmail) {
             return actionError("Please provide both Manuscript ID and Corresponding Author Email.");
@@ -64,6 +154,11 @@ export async function verifyManuscriptForRevision(
         });
         if (!rate.allowed) {
             return actionError(`Too many attempts. Please wait ${rate.retryAfterSeconds} seconds.`);
+        }
+
+        const verification = await consumeTrackingVerification(cleanPaperId, cleanEmail, verificationCode, "revision", false);
+        if (!verification.valid) {
+            return actionError("Unable to verify author credentials. Request a new code and try again.");
         }
 
         // Query submission, latest version, author details
@@ -129,11 +224,12 @@ export async function verifyManuscriptForRevision(
  */
 export async function verifyManuscriptForFinalSubmission(
     paperId: string,
-    authorEmail: string
+    authorEmail: string,
+    verificationCode: string,
 ): Promise<ActionResponse<ManuscriptVerificationResult>> {
     try {
-        const cleanPaperId = paperId?.trim();
-        const cleanEmail = authorEmail?.trim().toLowerCase();
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
 
         if (!cleanPaperId || !cleanEmail) {
             return actionError("Please provide both Manuscript ID and Corresponding Author Email.");
@@ -146,6 +242,11 @@ export async function verifyManuscriptForFinalSubmission(
         });
         if (!rate.allowed) {
             return actionError(`Too many attempts. Please wait ${rate.retryAfterSeconds} seconds.`);
+        }
+
+        const verification = await consumeTrackingVerification(cleanPaperId, cleanEmail, verificationCode, "final", false);
+        if (!verification.valid) {
+            return actionError("Unable to verify author credentials. Request a new code and try again.");
         }
 
         const rows = await db.select({
@@ -230,6 +331,7 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
     try {
         const paperId = (formData.get("paperId") as string)?.trim();
         const authorEmail = (formData.get("authorEmail") as string)?.trim().toLowerCase();
+        const verificationCode = (formData.get("verificationCode") as string)?.trim() || "";
         const changelog = (formData.get("changelog") as string)?.trim() || "";
         const manuscriptFile = formData.get("manuscript") as File | null;
         const rebuttalFile = formData.get("rebuttalFile") as File | null;
@@ -248,7 +350,7 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
         }
 
         // Verify eligibility again
-        const verifyRes = await verifyManuscriptForRevision(paperId, authorEmail);
+        const verifyRes = await verifyManuscriptForRevision(paperId, authorEmail, verificationCode);
         if (!verifyRes.success) return actionError(verifyRes.error);
         if (!verifyRes.data) return actionError("Eligibility verification failed.");
 
@@ -275,6 +377,11 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
             if (rebuttalFile.size > MAX_DOCUMENT_SIZE) {
                 return actionError("Rebuttal document exceeds the 10MB size limit.");
             }
+        }
+
+        const consumedVerification = await consumeTrackingVerification(paperId, authorEmail, verificationCode, "revision");
+        if (!consumedVerification.valid) {
+            return actionError("Verification code is invalid, expired, or already used. Request a new code.");
         }
 
         // 1. Transactional DB commit
@@ -455,6 +562,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
     try {
         const paperId = (formData.get("paperId") as string)?.trim();
         const authorEmail = (formData.get("authorEmail") as string)?.trim().toLowerCase();
+        const verificationCode = (formData.get("verificationCode") as string)?.trim() || "";
         const utrNumber = (formData.get("utrNumber") as string)?.trim() || "";
         const cameraReadyFile = formData.get("cameraReadyManuscript") as File | null;
         const copyrightFile = formData.get("copyrightForm") as File | null;
@@ -464,8 +572,17 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
             return actionError("Missing Manuscript ID or Author Email.");
         }
 
+        const uploadRate = await checkRateLimit({
+            key: `submit-final:${paperId}:${authorEmail}`,
+            max: 3,
+            windowMs: 5 * 60_000,
+        });
+        if (!uploadRate.allowed) {
+            return actionError(`Too many final submission attempts. Please wait ${uploadRate.retryAfterSeconds} seconds.`);
+        }
+
         // Verify eligibility
-        const verifyRes = await verifyManuscriptForFinalSubmission(paperId, authorEmail);
+        const verifyRes = await verifyManuscriptForFinalSubmission(paperId, authorEmail, verificationCode);
         if (!verifyRes.success) return actionError(verifyRes.error);
         if (!verifyRes.data) return actionError("Eligibility verification failed.");
 
@@ -497,6 +614,11 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
         }
         if (paymentReceiptFile && paymentReceiptFile.size > 5 * 1024 * 1024) {
             return actionError("Payment receipt file exceeds the 5MB size limit.");
+        }
+
+        const consumedVerification = await consumeTrackingVerification(paperId, authorEmail, verificationCode, "final");
+        if (!consumedVerification.valid) {
+            return actionError("Verification code is invalid, expired, or already used. Request a new code.");
         }
 
         // Fetch APC amount from journal settings (do NOT hardcode)
