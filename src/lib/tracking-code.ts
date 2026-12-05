@@ -8,12 +8,19 @@ export function normalizeTrackingEmail(email: string): string {
     return (email || "").trim().toLowerCase();
 }
 
+export type TrackingVerificationPurpose = "tracking" | "payment" | "revision" | "final";
+
 export function buildTrackingIdentifier(
     paperId: string,
     email: string,
-    purpose: "tracking" | "payment" = "tracking",
+    purpose: TrackingVerificationPurpose = "tracking",
 ): string {
-    const namespace = purpose === "payment" ? "payment_verify" : "track_verify";
+    const namespace = {
+        tracking: "track_verify",
+        payment: "payment_verify",
+        revision: "revision_submit_verify",
+        final: "final_submit_verify",
+    }[purpose];
     return `${namespace}:${normalizePaperId(paperId)}:${normalizeTrackingEmail(email)}`;
 }
 

@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import Link from 'next/link';
 import {
+    requestRevisionVerification,
     verifyManuscriptForRevision,
     submitPublicRevision,
     type ManuscriptVerificationResult
@@ -26,6 +27,9 @@ import {
 export default function RevisedSubmissionForm() {
     const [paperId, setPaperId] = useState("");
     const [authorEmail, setAuthorEmail] = useState("");
+    const [verificationCode, setVerificationCode] = useState("");
+    const [codeRequested, setCodeRequested] = useState(false);
+    const [isRequestingCode, startRequestCodeTransition] = useTransition();
     const [isVerifying, startVerifyTransition] = useTransition();
     const [verifiedPaper, setVerifiedPaper] = useState<ManuscriptVerificationResult | null>(null);
 
@@ -36,15 +40,32 @@ export default function RevisedSubmissionForm() {
     const [isSubmitting, startSubmitTransition] = useTransition();
     const [submissionSuccess, setSubmissionSuccess] = useState<{ paperId: string; version: number } | null>(null);
 
+    const handleRequestCode = () => {
+        if (!paperId.trim() || !authorEmail.trim()) {
+            toast.error("Enter the Manuscript ID and corresponding author email first.");
+            return;
+        }
+        startRequestCodeTransition(async () => {
+            const res = await requestRevisionVerification(paperId, authorEmail);
+            if (!res.success) {
+                toast.error(res.error);
+                return;
+            }
+            setCodeRequested(true);
+            setVerificationCode("");
+            toast.success("If the details match an eligible manuscript, a verification code has been sent to its registered email.");
+        });
+    };
+
     const handleVerify = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!paperId.trim() || !authorEmail.trim()) {
-            toast.error("Please enter both Manuscript ID and Correspondent Email.");
+        if (!paperId.trim() || !authorEmail.trim() || !verificationCode.trim()) {
+            toast.error("Enter the Manuscript ID, corresponding author email, and email verification code.");
             return;
         }
 
         startVerifyTransition(async () => {
-            const res = await verifyManuscriptForRevision(paperId, authorEmail);
+            const res = await verifyManuscriptForRevision(paperId, authorEmail, verificationCode);
             if (!res.success) {
                 setVerifiedPaper(null);
                 toast.error(res.error);
@@ -60,6 +81,8 @@ export default function RevisedSubmissionForm() {
 
     const handleReset = () => {
         setVerifiedPaper(null);
+        setVerificationCode("");
+        setCodeRequested(false);
         setManuscriptFile(null);
         setRebuttalFile(null);
         setChangelog("");
@@ -78,6 +101,7 @@ export default function RevisedSubmissionForm() {
         const formData = new FormData();
         formData.append("paperId", verifiedPaper.paperId);
         formData.append("authorEmail", verifiedPaper.authorEmail);
+        formData.append("verificationCode", verificationCode);
         formData.append("manuscript", manuscriptFile);
         formData.append("changelog", changelog);
         if (rebuttalFile) {
@@ -88,6 +112,9 @@ export default function RevisedSubmissionForm() {
             const res = await submitPublicRevision(formData);
             if (!res.success) {
                 toast.error(res.error);
+                setVerifiedPaper(null);
+                setCodeRequested(false);
+                setVerificationCode("");
             } else if (res.data) {
                 toast.success("Revised manuscript submitted successfully!");
                 setSubmissionSuccess(res.data);
@@ -133,7 +160,7 @@ export default function RevisedSubmissionForm() {
                 <div className="space-y-1">
                     <h3 className="card-title-brand m-0">Step 1: Verify Manuscript</h3>
                     <p className="text-caption text-muted-foreground m-0">
-                        Enter the Manuscript ID and registered corresponding author email to verify revision eligibility.
+                        Enter the Manuscript ID and registered corresponding author email. We will send a one-time verification code to that email address.
                     </p>
                 </div>
 
@@ -146,7 +173,11 @@ export default function RevisedSubmissionForm() {
                             id="rev-paperId"
                             placeholder="e.g. IJITEST-2026-0042"
                             value={paperId}
-                            onChange={(e) => setPaperId(e.target.value)}
+                            onChange={(e) => {
+                                setPaperId(e.target.value);
+                                setCodeRequested(false);
+                                setVerificationCode("");
+                            }}
                             disabled={isVerifying || !!verifiedPaper}
                             className="input-standard"
                             required
@@ -162,7 +193,11 @@ export default function RevisedSubmissionForm() {
                             type="email"
                             placeholder="author@university.edu"
                             value={authorEmail}
-                            onChange={(e) => setAuthorEmail(e.target.value)}
+                            onChange={(e) => {
+                                setAuthorEmail(e.target.value);
+                                setCodeRequested(false);
+                                setVerificationCode("");
+                            }}
                             disabled={isVerifying || !!verifiedPaper}
                             className="input-standard"
                             required
@@ -171,9 +206,29 @@ export default function RevisedSubmissionForm() {
                 </div>
 
                 {!verifiedPaper ? (
-                    <Button
+                    <div className="space-y-3">
+                        <div className="flex flex-col sm:flex-row gap-2">
+                            <div className="flex-1 space-y-1.5">
+                                <Label htmlFor="rev-verification-code" className="form-label-brand">Email Verification Code</Label>
+                                <Input
+                                    id="rev-verification-code"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    maxLength={6}
+                                    placeholder="6-digit code"
+                                    value={verificationCode}
+                                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                                    disabled={!codeRequested || isVerifying}
+                                    className="input-standard"
+                                />
+                            </div>
+                            <Button type="button" variant="outline" onClick={handleRequestCode} disabled={isRequestingCode || isVerifying}>
+                                {isRequestingCode ? "Sending…" : codeRequested ? "Resend Code" : "Send Verification Code"}
+                            </Button>
+                        </div>
+                        <Button
                         type="submit"
-                        disabled={isVerifying}
+                        disabled={isVerifying || isRequestingCode || !codeRequested || verificationCode.length !== 6}
                         className="btn-primary cursor-pointer w-full sm:w-auto"
                     >
                         {isVerifying ? (
@@ -187,7 +242,8 @@ export default function RevisedSubmissionForm() {
                                 Verify Manuscript
                             </span>
                         )}
-                    </Button>
+                        </Button>
+                    </div>
                 ) : (
                     <div className="flex items-center justify-between pt-1">
                         <div className="flex items-center gap-2 text-emerald-600 font-medium text-caption">
