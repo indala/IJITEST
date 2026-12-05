@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
         ? `${rawAbstract.slice(0, 155).replace(/\s+\S*$/, '')}...`
         : rawAbstract;
     const canonicalUrl = `${baseUrl}/archives/${volume}/${issue}/${canonicalPaperId}`;
-    const pdfFullUrl = paper.pdfUrl ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`) : '';
+    const pdfFullUrl = paper.pdfUrl ? `${canonicalUrl}/pdf` : '';
     const authorInstitutions = Array.isArray(paper.coAuthors) && paper.coAuthors.length > 0
         ? (paper.coAuthors.map(a => a.institution).filter(Boolean) as string[])
         : (paper.affiliation && paper.affiliation !== 'N/A' ? [paper.affiliation] : []);
@@ -74,12 +74,7 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
         'citation_journal_title': journalTitle,
         'citation_journal_abbrev': journalAbbrev,
         'citation_publisher': publisher,
-        'citation_issn': issn,
         'citation_abstract': paper.abstract || '',
-        'citation_volume': paper.volumeNumber ? String(paper.volumeNumber) : '',
-        'citation_issue': paper.issueNumber ? String(paper.issueNumber) : '',
-        'citation_firstpage': paper.startPage ? String(paper.startPage) : '',
-        'citation_lastpage': paper.endPage ? String(paper.endPage) : '',
         'citation_abstract_html_url': canonicalUrl,
         'citation_fulltext_html_url': canonicalUrl,
         'dc.title': paper.title || '',
@@ -95,6 +90,22 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
         'dc.language': 'en',
         'dc.type': ['Text.Serial.Journal', 'Research Article'],
     };
+
+    if (issn) {
+        otherMeta['citation_issn'] = issn;
+    }
+    if (paper.volumeNumber) {
+        otherMeta['citation_volume'] = String(paper.volumeNumber);
+    }
+    if (paper.issueNumber) {
+        otherMeta['citation_issue'] = String(paper.issueNumber);
+    }
+    if (paper.startPage) {
+        otherMeta['citation_firstpage'] = String(paper.startPage);
+    }
+    if (paper.endPage) {
+        otherMeta['citation_lastpage'] = String(paper.endPage);
+    }
 
     if (authorInstitutions.length > 0) {
         otherMeta['citation_author_institution'] = authorInstitutions;

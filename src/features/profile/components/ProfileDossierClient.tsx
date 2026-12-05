@@ -326,7 +326,7 @@ export function ProfileDossierClient({ data: initialData, role, userId }: Profil
                                                     width={400}
                                                     height={600}
                                                     unoptimized
-                                                    className="max-w-none pointer-events-none select-none w-[400px] h-auto"
+                                                    className="w-full max-w-[400px] h-auto pointer-events-none select-none"
                                                 />
                                             </motion.div>
                                         </div>

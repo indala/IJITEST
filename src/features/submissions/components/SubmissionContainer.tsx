@@ -262,15 +262,15 @@ export default function SubmissionContainer({ submissions, role }: SubmissionCon
                 </div>
             </div>
 
-            {/* Mobile Card View */}
-            <div className="md:hidden divide-y divide-border/70">
+            {/* Mobile & Tablet Card View */}
+            <div className="lg:hidden divide-y divide-border/70">
                 {filteredSubmissions.map((sub) => (
                     <SubmissionMobileCard key={sub.id} sub={sub} role={role} />
                 ))}
             </div>
 
             {/* Desktop Table View */}
-            <div className="hidden md:block overflow-visible">
+            <div className="hidden lg:block overflow-visible">
                 <Table className="table-fixed">
                     <TableHeader className="bg-muted/40">
                         <TableRow className="border-b border-border/70">

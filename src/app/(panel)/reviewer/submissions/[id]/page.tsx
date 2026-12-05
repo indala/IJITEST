@@ -167,7 +167,7 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
                 </div>
 
                 <div className="lg:col-span-8">
-                    <Card className="border-border/50 shadow-sm overflow-hidden h-[60vh] sm:h-[75vh] lg:h-[calc(100vh-140px)] min-h-[420px] lg:sticky lg:top-24 bg-muted/10">
+                    <Card className="border-border/50 shadow-sm overflow-hidden h-[60dvh] sm:h-[75dvh] lg:h-[calc(100dvh-140px)] min-h-[420px] lg:sticky lg:top-24 bg-muted/10">
                         <CardContent className="p-0 h-full flex flex-col">
                             {submission.pdfUrl ? (
                                 <div className="flex-1 h-full relative group">

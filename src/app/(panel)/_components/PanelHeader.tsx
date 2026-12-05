@@ -28,10 +28,10 @@ export function PanelHeader({
 
     return (
         <header className="bg-background/95 backdrop-blur-sm border-b border-border/70 flex items-center justify-between px-3 sm:px-6 2xl:px-8 h-14 sm:h-16 2xl:h-20 sticky top-0 z-30 transition-colors">
-            <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-4 flex-1 min-w-0">
                 <SidebarTrigger className="lg:hidden h-9 w-9 sm:h-10 sm:w-10 cursor-pointer text-primary shrink-0" />
-                <div className="flex flex-col min-w-0">
-                    <h1 className="font-sans text-base sm:text-xl 2xl:text-2xl font-bold tracking-tight text-primary truncate max-w-[190px] sm:max-w-none m-0">
+                <div className="flex flex-col min-w-0 flex-1">
+                    <h1 className="font-sans text-base sm:text-xl 2xl:text-2xl font-bold tracking-tight text-primary truncate m-0">
                         {activeItem?.name || 'Overview'}
                     </h1>
                 </div>

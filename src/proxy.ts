@@ -3,13 +3,28 @@ import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 
 function getExternalUrl(path: string, req: NextRequest): URL {
-  const hostHeader = req.headers.get("x-forwarded-host") || req.headers.get("host");
-  const host = hostHeader || req.nextUrl.host;
-  const proto = req.headers.get("x-forwarded-proto") || "http";
-  
-  // Make sure to clean up host if it has multiple entries (some proxies append them)
-  const cleanHost = (host.split(",")[0] || "").trim();
-  
+  const configuredAppUrl = process.env["NEXT_PUBLIC_APP_URL"];
+  let configuredHost: string | null = null;
+  if (configuredAppUrl) {
+    try {
+      configuredHost = new URL(configuredAppUrl).host;
+    } catch {
+      configuredHost = null;
+    }
+  }
+
+  const rawForwardedHost = req.headers.get("x-forwarded-host");
+  const candidateHost = ((rawForwardedHost || req.headers.get("host") || req.nextUrl.host).split(",")[0] || "").trim();
+  const allowedHosts = new Set(
+    [req.nextUrl.host, configuredHost, "localhost:3000", "127.0.0.1:3000"].filter(
+      (h): h is string => Boolean(h),
+    ),
+  );
+  const cleanHost = allowedHosts.has(candidateHost) ? candidateHost : (configuredHost || req.nextUrl.host);
+
+  const rawProto = (req.headers.get("x-forwarded-proto") || "").split(",")[0]?.trim().toLowerCase();
+  const proto = rawProto === "https" || rawProto === "http" ? rawProto : req.nextUrl.protocol.replace(":", "") || "http";
+
   return new URL(path, `${proto}://${cleanHost}`);
 }
 
