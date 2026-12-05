@@ -1,31 +1,56 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
+import { and, eq, gt, like, lt } from "drizzle-orm";
+import { authVerifications } from "@/db/schema";
+import { db } from "@/lib/db";
+import {
+    getPaymentTokenIdentityPrefix,
+    hashPaymentToken,
+    parsePaymentToken,
+} from "@/lib/payment-token-crypto";
 
-const PAYMENT_TOKEN_SECRET = process.env["NEXTAUTH_SECRET"] || "ijitest-payment-secure-fallback-key-2026";
+export { generatePaymentToken, verifyPaymentTokenSignature } from "@/lib/payment-token-crypto";
 
-/**
- * Generate a deterministic HMAC-SHA256 payment token for a manuscript and author email.
- * This allows authors receiving acceptance emails to complete APC payment without requiring
- * an interactive NextAuth session.
- */
-export function generatePaymentToken(paperId: string, email: string): string {
-    const normalizedPaperId = (paperId || "").trim().toUpperCase();
-    const normalizedEmail = (email || "").trim().toLowerCase();
-    const data = `apc_payment:${normalizedPaperId}:${normalizedEmail}`;
-    return crypto.createHmac("sha256", PAYMENT_TOKEN_SECRET).update(data).digest("hex").slice(0, 32);
+/** Persist token digest in the existing Better Auth verification table. */
+export async function registerPaymentToken(paperId: string, email: string, token: string): Promise<void> {
+    const parsed = parsePaymentToken(paperId, email, token);
+    if (!parsed) throw new Error("Cannot register an invalid or expired payment token.");
+
+    await db.delete(authVerifications).where(and(
+        like(authVerifications.identifier, getPaymentTokenIdentityPrefix(paperId, email) + ":%"),
+        lt(authVerifications.expiresAt, new Date()),
+    ));
+    await db.insert(authVerifications).values({
+        id: crypto.randomUUID(),
+        identifier: parsed.identifier,
+        value: hashPaymentToken(token),
+        expiresAt: parsed.expiresAt,
+    });
 }
 
 /**
- * Verify if the supplied payment token matches the manuscript and author email.
+ * Verify the signed token and its live registry entry.
+ * Removing its auth_verifications row revokes this individual token.
  */
-export function verifyPaymentToken(paperId: string, email: string, token: string): boolean {
-    if (!token || !paperId || !email) return false;
-    const expected = generatePaymentToken(paperId, email);
-    try {
-        const expectedBuf = Buffer.from(expected);
-        const tokenBuf = Buffer.from(token);
-        if (expectedBuf.length !== tokenBuf.length) return false;
-        return crypto.timingSafeEqual(expectedBuf, tokenBuf);
-    } catch {
-        return false;
-    }
+export async function verifyPaymentToken(paperId: string, email: string, token: string): Promise<boolean> {
+    const parsed = parsePaymentToken(paperId, email, token);
+    if (!parsed) return false;
+    const [record] = await db.select({ id: authVerifications.id })
+        .from(authVerifications)
+        .where(and(
+            eq(authVerifications.identifier, parsed.identifier),
+            eq(authVerifications.value, hashPaymentToken(token)),
+            gt(authVerifications.expiresAt, new Date()),
+        ))
+        .limit(1);
+    return Boolean(record);
+}
+
+/** Revoke a previously issued payment token without affecting other authors or manuscripts. */
+export async function revokePaymentToken(paperId: string, email: string, token: string): Promise<void> {
+    const parsed = parsePaymentToken(paperId, email, token);
+    if (!parsed) return;
+    await db.delete(authVerifications).where(and(
+        eq(authVerifications.identifier, parsed.identifier),
+        eq(authVerifications.value, hashPaymentToken(token)),
+    ));
 }

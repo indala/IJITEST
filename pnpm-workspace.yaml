@@ -20,3 +20,4 @@ overrides:
   '@types/react-dom': 19.3.0
   'esbuild@0.18.20': 0.25.12
   'ws@8.21.3': 8.23.0
+  'minimatch@11.0.9': 11.0.10

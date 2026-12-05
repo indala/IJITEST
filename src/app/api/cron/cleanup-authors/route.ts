@@ -1,33 +1,21 @@
 import { NextResponse } from "next/server";
-import { cleanupInactiveAuthors } from "@/lib/cleanup";
+import { timingSafeEqual } from "node:crypto";
 
-/**
- * Cron endpoint: DELETE stalled submissions + inactive author accounts.
- * Trigger via Vercel Cron Jobs (vercel.json) or any external scheduler.
- *
- * Schedule: Daily at 02:00 UTC
- * Security: Protected by CRON_SECRET env var header check.
- */
+function isValidCronSecret(authHeader: string | null, cronSecret: string | undefined): boolean {
+    if (!cronSecret || !authHeader) return false;
+    const expected = Buffer.from("Bearer " + cronSecret, "utf8");
+    const actual = Buffer.from(authHeader, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 export async function GET(request: Request) {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env['CRON_SECRET'];
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isValidCronSecret(request.headers.get("authorization"), process.env["CRON_SECRET"])) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
-    try {
-        const result = await cleanupInactiveAuthors();
-        return NextResponse.json({
-            success: true,
-            ...result,
-            timestamp: new Date().toISOString()
-        });
-    } catch (error) {
-        console.error("Cron cleanup failed:", error);
-        return NextResponse.json(
-            { success: false, error: error instanceof Error ? error.message : "Unknown error" },
-            { status: 500 }
-        );
-    }
+    return NextResponse.json({
+        success: false,
+        disabled: true,
+        deletedCount: 0,
+        message: "Destructive author cleanup is disabled pending a reviewed retention policy.",
+    }, { status: 410 });
 }

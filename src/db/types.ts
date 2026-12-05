@@ -25,6 +25,8 @@ import {
     submissionEventLog,
     announcements,
     usageStats,
+    referenceExtractionRuns,
+    submissionReferences,
     SUBMISSION_EVENT_TYPES,
     type SubmissionEventType,
     type SubmissionEventMetadata,
@@ -295,7 +297,7 @@ export type SubmissionIdParam = {
 export type TrackedManuscript = Pick<Submission, 'id' | 'paperId' | 'status' | 'submittedAt' | 'updatedAt'> & {
     title: Pick<Version, 'title'>['title'];
     authorName: Pick<Author, 'name'>['name'];
-    authorEmail: Pick<Author, 'email'>['email'];
+    authorEmail?: Pick<Author, 'email'>['email'];
     reviewStartedAt: Pick<ReviewAssignment, 'assignedAt'>['assignedAt'] | null;
     reviewerFeedback?: (string | null)[] | undefined;
     paymentAmount?: string | null;
@@ -483,3 +485,11 @@ export interface CounterR5Response {
     Report_Header: CounterReportHeader;
     Report_Items: CounterReportItem[];
 }
+
+// 📚 Reference Extraction
+export type ReferenceExtractionStatus = InferSelectModel<typeof referenceExtractionRuns>['status'];
+export type ReferenceVerificationStatus = InferSelectModel<typeof submissionReferences>['verificationStatus'];
+export type ReferenceExtractionRun = InferSelectModel<typeof referenceExtractionRuns>;
+export type NewReferenceExtractionRun = InferInsertModel<typeof referenceExtractionRuns>;
+export type SubmissionReference = InferSelectModel<typeof submissionReferences>;
+export type NewSubmissionReference = InferInsertModel<typeof submissionReferences>;

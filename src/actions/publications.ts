@@ -35,8 +35,9 @@ import { getStorageServiceClient, type IssueBookMetadata } from "@/lib/storage-s
 import { isValidDoi, normalizeDoi, normalizeDoiPrefix } from "@/lib/doi-config";
 import { getSubmissionById } from "./submissions";
 import { getPaperById } from "./archives";
-import { createNotification, invalidateAuthorActionsCount } from "./notifications";
-import { logSubmissionEvent } from "./event-log";
+import { invalidateAuthorActionsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { isCrossrefWorkForDoi } from "@/lib/crossref-status";
 import { getServerSession } from "@/lib/auth";
 import { headers } from "next/headers";

@@ -2,7 +2,7 @@ import 'server-only'
 import nodemailer from 'nodemailer';
 import { sanitizeEmailHtml } from '@/lib/html-sanitizer';
 import type { StaffRole } from '@/db/types';
-import { generatePaymentToken } from '@/lib/payment-token';
+
 
 interface SmtpErrorInfo {
     code?: string;
@@ -117,14 +117,11 @@ export const emailTemplates = {
         }, setupUrl ? { text: 'Activate Author Account', url: setupUrl } : { text: 'Track Manuscript Status', url: `${baseUrl}/track` });
     },
 
-    statusUpdate: async (authorName: string, paperTitle: string, status: string, paperId: string, isFree: boolean = false, authorEmail?: string) => {
+    statusUpdate: async (authorName: string, paperTitle: string, status: string, paperId: string, isFree: boolean = false, _authorEmail?: string) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
         const isAccepted = status === 'accepted';
         const key = isAccepted ? "DECISION_ACCEPT" : status === 'rejected' ? "DECISION_REJECT" : "SUBMISSION_ACK";
-        const token = authorEmail ? generatePaymentToken(paperId, authorEmail) : '';
-        const paymentUrl = token 
-            ? `${baseUrl}/payment/${paperId}?token=${token}&email=${encodeURIComponent(authorEmail || '')}` 
-            : `${baseUrl}/payment/${paperId}`;
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         return getCompiledEmailTemplate(key, {
             authorName,
             paperTitle,
@@ -150,12 +147,9 @@ export const emailTemplates = {
         }, setupUrl ? { text: 'Activate Reviewer Account', url: setupUrl } : { text: 'Review Manuscript & Respond', url: targetUrl });
     },
 
-    manuscriptAcceptance: async (authorName: string, paperTitle: string, paperId: string, isFree: boolean = false, authorEmail?: string) => {
+    manuscriptAcceptance: async (authorName: string, paperTitle: string, paperId: string, isFree: boolean = false, _authorEmail?: string) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const token = authorEmail ? generatePaymentToken(paperId, authorEmail) : '';
-        const paymentUrl = token 
-            ? `${baseUrl}/payment/${paperId}?token=${token}&email=${encodeURIComponent(authorEmail || '')}` 
-            : `${baseUrl}/payment/${paperId}`;
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         return getCompiledEmailTemplate("DECISION_ACCEPT", {
             authorName,
             paperTitle,
@@ -484,12 +478,11 @@ export const emailTemplates = {
         paperId: string,
         amount: string | number,
         currency: string,
-        authorEmail: string,
+        _authorEmail: string,
         isResend: boolean = false
     ) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const token = generatePaymentToken(paperId, authorEmail);
-        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}?token=${encodeURIComponent(token)}&email=${encodeURIComponent(authorEmail)}`;
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         const safePaymentHref = sanitizeEmailHref(paymentUrl);
         const currencySymbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : `${currency} `);
         const formattedAmount = `${currencySymbol}${amount}`;

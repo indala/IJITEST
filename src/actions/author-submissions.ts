@@ -1,7 +1,7 @@
 "use server";
 import "server-only"
 
-import { and, eq, sql, desc, inArray, notInArray } from "drizzle-orm";
+import { and, eq, sql, desc, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { 
     submissions, 
@@ -15,12 +15,11 @@ import {
     userProfiles,
     reviews,
     reviewAssignments,
-    submissionEditors,
     sections,
     reviewerSuggestions,
     submissionEventLog
 } from "@/db/schema";
-import { logSubmissionEvent } from "./event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
@@ -757,121 +756,12 @@ export async function getMySubmissions() {
  * after rejection or revision request, and have no other active papers.
  */
 export async function runCleanupInactiveAuthors(): Promise<ActionResponse<{ deletedCount: number }>> {
-    try {
-        const session = await getServerSession();
-        if (!session?.user || session.user.role !== 'admin') {
-            return actionError<{ deletedCount: number }>("Unauthorized: Admin privileges required.");
-        }
-
-        const twentyEightDaysAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000);
-
-        // 1. Find submissions that are 'rejected' or 'revisionRequested' and not updated for 28 days
-        const targetSubmissions = await db.select({
-            id: submissions.id,
-            authorId: submissions.correspondingAuthorId
-        })
-        .from(submissions)
-        .where(and(
-            inArray(submissions.status, ['rejected', 'revisionRequested']),
-            sql`${submissions.updatedAt} < ${twentyEightDaysAgo}`
-        ));
-
-        if (targetSubmissions.length === 0) {
-            return actionSuccess({ deletedCount: 0 }, "No inactive submissions found.");
-        }
-
-        const authorIds = [...new Set(targetSubmissions.map((s) => s.authorId))];
-        let deletedCount = 0;
-        
-        for (const aId of authorIds) {
-            if (!aId) continue;
-            
-            // 1. Verify this user is strictly an 'author' role to protect staff accounts
-            const userRecord = await db.select({ role: users.role })
-                .from(users)
-                .where(eq(users.id, aId))
-                .limit(1);
-            
-            if (userRecord[0]?.role !== 'author') continue;
-            
-            // 2. Safety Check: Check if this author has ANY published or active papers
-            // We MUST NOT delete authors who have successfully published or have ongoing work.
-            const activeOrPublished = await db.select({ id: submissions.id })
-                .from(submissions)
-                .where(and(
-                    eq(submissions.correspondingAuthorId, aId),
-                    notInArray(submissions.status, ['rejected', 'revisionRequested'])
-                ))
-                .limit(1);
-
-            if (activeOrPublished.length === 0) {
-                // This author is purely inactive or rejected. Delete them.
-                // We'll use a transaction for each user cleanup
-                await db.transaction(async (tx) => {
-                    // Get all submission IDs for this author to clean files
-                    const authorSubs = await tx.select({ id: submissions.id }).from(submissions).where(eq(submissions.correspondingAuthorId, aId));
-                    const subIds = authorSubs.map((s) => s.id);
-
-                    if (subIds.length > 0) {
-                        // 1. Fetch version IDs and assignment IDs
-                        const versions = await tx.select({ id: submissionVersions.id })
-                            .from(submissionVersions)
-                            .where(inArray(submissionVersions.submissionId, subIds));
-                        const versionIds = versions.map(v => v.id);
-
-                        const assignments = await tx.select({ id: reviewAssignments.id })
-                            .from(reviewAssignments)
-                            .where(inArray(reviewAssignments.submissionId, subIds));
-                        const assignmentIds = assignments.map(a => a.id);
-
-                        // 2. Clean files from disk
-                        if (versionIds.length > 0) {
-                            const files = await tx.select()
-                                .from(submissionFiles)
-                                .where(inArray(submissionFiles.versionId, versionIds));
-                            
-                            for (const file of files) {
-                                await safeDeleteFile(file.fileUrl);
-                            }
-                        }
-
-                        // 3. Waterfall database deletions in reverse dependency order
-                        await tx.delete(publications).where(inArray(publications.submissionId, subIds));
-
-                        if (assignmentIds.length > 0) {
-                            await tx.delete(reviews).where(inArray(reviews.assignmentId, assignmentIds));
-                            await tx.delete(reviewAssignments).where(inArray(reviewAssignments.id, assignmentIds));
-                        }
-
-                        if (versionIds.length > 0) {
-                            await tx.delete(submissionFiles).where(inArray(submissionFiles.versionId, versionIds));
-                            await tx.delete(submissionVersions).where(inArray(submissionVersions.id, versionIds));
-                        }
-
-                        await tx.delete(submissionAuthors).where(inArray(submissionAuthors.submissionId, subIds));
-                        await tx.delete(payments).where(inArray(payments.submissionId, subIds));
-                        await tx.delete(submissionEditors).where(inArray(submissionEditors.submissionId, subIds));
-                        await tx.delete(submissions).where(inArray(submissions.id, subIds));
-                    }
-
-                    // Delete Profile and User
-                    await tx.delete(userProfiles).where(eq(userProfiles.userId, aId));
-                    await tx.delete(users).where(eq(users.id, aId));
-                });
-                deletedCount++;
-            }
-        }
-
-        if (deletedCount > 0) {
-            updateTag(CACHE_TAGS.SUBMISSIONS);
-            await invalidateSubmittedSubmissionsCount();
-        }
-
-        revalidatePath('/admin/users');
-        revalidatePath('/admin/submissions');
-        return actionSuccess({ deletedCount }, `Cleanup complete. Deleted ${deletedCount} inactive authors.`);
-    } catch (error) {
-        console.error("Cleanup Error:", error);
-        return serverError<{ deletedCount: number }>(error, "cleanup inactive authors");
+    const session = await getServerSession();
+    if (!session?.user || session.user.role !== "admin") {
+        return actionError<{ deletedCount: number }>("Unauthorized: Admin privileges required.");
     }
+    return actionSuccess(
+        { deletedCount: 0 },
+        "Destructive cleanup is disabled pending a reviewed retention policy.",
+    );
 }

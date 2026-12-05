@@ -34,6 +34,50 @@ const uploadResponseSchema = successResponseSchema.extend({
     filePath: z.string().min(1),
 });
 
+const extractedAuthorSchema = z.object({
+    fullName: z.string(),
+    firstName: z.string().nullable(),
+    middleName: z.string().nullable(),
+    lastName: z.string().nullable(),
+});
+
+const extractedReferenceSchema = z.object({
+    sequenceNumber: z.number().int().positive(),
+    rawText: z.string(),
+    title: z.string().nullable(),
+    authors: z.array(extractedAuthorSchema),
+    year: z.number().int().nullable(),
+    journalOrConference: z.string().nullable(),
+    publisher: z.string().nullable(),
+    volume: z.string().nullable(),
+    issue: z.string().nullable(),
+    pages: z.string().nullable(),
+    doi: z.string().nullable(),
+    normalizedDoi: z.string().nullable(),
+    isbn: z.string().nullable(),
+    issn: z.string().nullable(),
+    url: z.string().nullable(),
+    sourceLocation: z.string().nullable(),
+    confidence: z.number(),
+    warnings: z.array(z.string()),
+});
+
+const extractReferencesResponseSchema = z.object({
+    status: z.enum(['completed', 'completed_with_warnings', 'scanned_no_text']),
+    parserName: z.literal('grobid'),
+    parserVersion: z.string().nullable(),
+    sourceFormat: z.enum(['docx', 'pdf']),
+    usedCachedPdf: z.boolean(),
+    pageCount: z.number().int().nonnegative(),
+    warnings: z.array(z.string()),
+    references: z.array(extractedReferenceSchema),
+});
+
+const grobidHealthResponseSchema = z.object({
+    configured: z.boolean(),
+    healthy: z.boolean(),
+});
+
 export interface BrandingMetadata {
     journalName: string;
     journalShortName: string;
@@ -96,6 +140,11 @@ export interface IssueBookResponse {
     articleCount: number;
     fileSize: number;
 }
+
+export type ExtractedAuthor = z.infer<typeof extractedAuthorSchema>;
+export type ExtractedReference = z.infer<typeof extractedReferenceSchema>;
+export type ExtractReferencesResponse = z.infer<typeof extractReferencesResponseSchema>;
+export type GrobidHealthResponse = z.infer<typeof grobidHealthResponseSchema>;
 
 export class StorageServiceError extends Error {
     readonly status?: number;
@@ -220,8 +269,10 @@ export class StorageServiceClient {
         endpoint: string,
         init: RequestInit = {},
         query?: Record<string, string>,
+        timeoutOverrideMs?: number,
     ): Promise<Response> {
-        const { headers, timeoutMs } = this.connection;
+        const { headers, timeoutMs: defaultTimeoutMs } = this.connection;
+        const timeoutMs = timeoutOverrideMs ?? defaultTimeoutMs;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -409,6 +460,43 @@ export class StorageServiceClient {
             response,
             storageStatsSchema,
             'stats',
+        );
+    }
+
+    async extractReferences(
+        inputUrl: string,
+        cachedPdfUrl?: string | null,
+    ): Promise<ExtractReferencesResponse> {
+        const query: Record<string, string> = {
+            inputPath: getRelativePath(inputUrl),
+        };
+        if (cachedPdfUrl) {
+            query['cachedPdfPath'] = getRelativePath(cachedPdfUrl);
+        }
+
+        const { timeoutMs } = this.connection;
+        const response = await this.request(
+            'process/extract-references',
+            { method: 'POST' },
+            query,
+            Math.max(timeoutMs, 120_000),
+        );
+
+        await this.ensureSuccess(response, 'reference extraction');
+        return parseJsonResponse(
+            response,
+            extractReferencesResponseSchema,
+            'reference extraction',
+        );
+    }
+
+    async getGrobidHealth(): Promise<GrobidHealthResponse> {
+        const response = await this.request('process/grobid-health');
+        await this.ensureSuccess(response, 'GROBID health check');
+        return parseJsonResponse(
+            response,
+            grobidHealthResponseSchema,
+            'GROBID health check',
         );
     }
 }

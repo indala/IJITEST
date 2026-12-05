@@ -6,14 +6,23 @@ import { payments, submissions, submissionVersions, userProfiles, users } from "
 import { eq, desc, sql } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { invalidateAuthorActionsCount, createNotification } from "./notifications";
+import { invalidateAuthorActionsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
 import { type PaymentRow, type UnpaidPaperRow, type PaymentStatus } from "@/db/types";
 import { type ActionResponse, serverError, actionSuccess } from "@/lib/action-response";
 import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
 import { generateInvoicePdf } from "@/lib/invoice-generator";
 import { sendEmailWithRetry, emailTemplates } from "@/lib/mail";
-import { generatePaymentToken } from "@/lib/payment-token";
+import { generatePaymentToken, registerPaymentToken, verifyPaymentToken } from "@/lib/payment-token";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { escapeHtml } from "@/lib/email-layout";
+import {
+    consumeTrackingVerification,
+    issueTrackingVerification,
+    normalizePaperId,
+    normalizeTrackingEmail,
+} from "@/lib/tracking-verification";
 import {
     listAcceptedUnpaidPapers,
     listPayments,
@@ -313,15 +322,14 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
     }
 }
 
-export async function getPaymentSecureLink(paperId: string, authorEmail: string): Promise<ActionResponse<{ paymentUrl: string }>> {
+export async function getPaymentSecureLink(paperId: string, _authorEmail: string): Promise<ActionResponse<{ paymentUrl: string }>> {
     try {
         const session = await getAuthorizedSession(["admin", "editor"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const token = generatePaymentToken(paperId, authorEmail);
-        const paymentUrl = `${baseUrl}/payment/${paperId}?token=${token}&email=${encodeURIComponent(authorEmail)}`;
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         return actionSuccess({ paymentUrl });
     } catch (error) {
         return serverError(error, "generate secure payment link");
@@ -397,7 +405,7 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
         if (authorId) {
             await invalidateAuthorActionsCount(authorId);
 
-            const [sub] = await db.select({ paperId: submissions.paperId })
+        const [sub] = await db.select({ paperId: submissions.paperId })
                 .from(submissions)
                 .where(eq(submissions.id, submissionId))
                 .limit(1);
@@ -526,7 +534,78 @@ export async function sendReceiptEmail(paymentId: number): Promise<ActionRespons
     }
 }
 
-export async function verifyPaymentAccess(paperId: string, authorEmail: string): Promise<ActionResponse<{
+export async function requestPaymentAccessVerification(
+    paperId: string,
+    authorEmail: string,
+): Promise<ActionResponse<{ sent: boolean }>> {
+    try {
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
+        if (!cleanPaperId || !cleanEmail) {
+            return { success: false, error: "Manuscript ID and corresponding author email are required." };
+        }
+
+        const rate = await checkRateLimit({
+            key: "payment_code_request:" + cleanPaperId + ":" + cleanEmail,
+            max: 5,
+            windowMs: 60_000,
+        });
+        if (!rate.allowed) {
+            return {
+                success: false,
+                error: "Too many verification requests. Please wait " + rate.retryAfterSeconds + " seconds and try again.",
+            };
+        }
+
+        const [sub] = await db
+            .select({
+                paperId: submissions.paperId,
+                status: submissions.status,
+                authorEmail: users.email,
+                authorName: userProfiles.fullName,
+            })
+            .from(submissions)
+            .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
+            .leftJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
+            .where(eq(submissions.paperId, cleanPaperId))
+            .limit(1);
+
+        if (
+            sub &&
+            normalizeTrackingEmail(sub.authorEmail) === cleanEmail &&
+            ["accepted", "paymentPending", "published"].includes(sub.status)
+        ) {
+            const { code } = await issueTrackingVerification(sub.paperId, cleanEmail, "payment");
+            try {
+                await sendEmailWithRetry({
+                    to: sub.authorEmail,
+                    subject: "[IJITEST] Payment Portal Verification Code (" + sub.paperId + ")",
+                    html:
+                        "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:20px;'>" +
+                        "<h2>IJITEST Payment Portal Verification</h2>" +
+                        "<p>Dear " + escapeHtml(sub.authorName || "Author") + ",</p>" +
+                        "<p>Use this one-time code to access the payment portal for manuscript <strong>" + escapeHtml(sub.paperId) + "</strong>.</p>" +
+                        "<p style='font-size:26px;font-weight:bold;letter-spacing:6px;'>" + code + "</p>" +
+                        "<p>This code expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>" +
+                        "</div>",
+                }, "payment-access-code-" + sub.paperId);
+            } catch (mailError) {
+                console.error("Failed to send payment verification code:", mailError);
+            }
+        }
+
+        return { success: true, data: { sent: true } };
+    } catch (error) {
+        console.error("Request Payment Access Verification Error:", error);
+        return serverError(error, "request payment access verification");
+    }
+}
+
+export async function verifyPaymentAccess(
+    paperId: string,
+    authorEmail: string,
+    verificationCode: string,
+): Promise<ActionResponse<{
     paperId: string;
     token: string;
     title: string;
@@ -536,14 +615,22 @@ export async function verifyPaymentAccess(paperId: string, authorEmail: string):
     status: string;
 }>> {
     try {
-        const cleanPaperId = (paperId || "").trim();
-        const cleanEmail = (authorEmail || "").trim().toLowerCase();
-
-        if (!cleanPaperId) {
-            return { success: false, error: "Manuscript / Paper ID is required." };
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
+        if (!cleanPaperId || !cleanEmail || !verificationCode.trim()) {
+            return { success: false, error: "Manuscript ID, email, and verification code are required." };
         }
-        if (!cleanEmail) {
-            return { success: false, error: "Corresponding author email is required." };
+
+        const rate = await checkRateLimit({
+            key: "payment_verify:" + cleanPaperId + ":" + cleanEmail,
+            max: 10,
+            windowMs: 60_000,
+        });
+        if (!rate.allowed) {
+            return {
+                success: false,
+                error: "Too many verification attempts. Please wait " + rate.retryAfterSeconds + " seconds and try again.",
+            };
         }
 
         const [sub] = await db
@@ -563,16 +650,32 @@ export async function verifyPaymentAccess(paperId: string, authorEmail: string):
             .orderBy(desc(submissionVersions.versionNumber))
             .limit(1);
 
-        if (!sub) {
-            return { success: false, error: "No manuscript found matching this Paper ID." };
+        if (!sub || normalizeTrackingEmail(sub.authorEmail) !== cleanEmail) {
+            return { success: false, error: "Unable to verify payment portal credentials." };
         }
 
-        if (sub.authorEmail.toLowerCase().trim() !== cleanEmail) {
-            return { success: false, error: "Email verification failed. Please enter the registered correspondent email." };
+        if (!["accepted", "paymentPending", "published"].includes(sub.status)) {
+            return {
+                success: false,
+                error: "APC payment is only available after formal editorial acceptance.",
+            };
         }
 
-        if (!['accepted', 'paymentPending', 'published'].includes(sub.status)) {
-            return { success: false, error: `Manuscript status is currently '${sub.status}'. APC payment is only applicable after formal editorial acceptance.` };
+        const verification = await consumeTrackingVerification(
+            sub.paperId,
+            cleanEmail,
+            verificationCode,
+            "payment",
+        );
+        if (!verification.valid) {
+            return {
+                success: false,
+                error: verification.reason === "expired"
+                    ? "Verification code has expired. Please request a new code."
+                    : verification.reason === "too_many_attempts"
+                      ? "Too many invalid attempts. Please request a new code."
+                      : "Invalid or missing verification code.",
+            };
         }
 
         const [paymentRecord] = await db
@@ -586,18 +689,18 @@ export async function verifyPaymentAccess(paperId: string, authorEmail: string):
             .limit(1);
 
         const token = generatePaymentToken(sub.paperId, sub.authorEmail);
-
+        await registerPaymentToken(sub.paperId, sub.authorEmail, token);
         return {
             success: true,
             data: {
                 paperId: sub.paperId,
                 token,
                 title: sub.title,
-                authorName: sub.authorName || sub.authorEmail,
+                authorName: sub.authorName || "Author",
                 amount: paymentRecord?.amount?.toString() || "2500",
                 currency: paymentRecord?.currency || "INR",
                 status: paymentRecord?.status || "pending",
-            }
+            },
         };
     } catch (error) {
         console.error("Verify Payment Access Error:", error);
@@ -605,3 +708,119 @@ export async function verifyPaymentAccess(paperId: string, authorEmail: string):
     }
 }
 
+
+export type PaymentPageContext =
+    | { verified: false; paperId: string }
+    | {
+          verified: true;
+          token: string;
+          manuscript: {
+              id: number;
+              paperId: string;
+              status: string;
+              title: string;
+              authorName: string;
+              paymentAmount: string | null;
+              paymentCurrency: string | null;
+              paymentStatus: string | null;
+          };
+      };
+
+/**
+ * Load payment page context without exposing manuscript details to unauthenticated callers.
+ * Callers must either have an active owner/staff session or present a valid payment token.
+ */
+export async function getPaymentPageContext(
+    paperId: string,
+    token?: string,
+): Promise<ActionResponse<PaymentPageContext>> {
+    try {
+        const cleanPaperId = (paperId || "").trim().toUpperCase();
+        if (!cleanPaperId) {
+            return { success: false, error: "Manuscript / Paper ID is required." };
+        }
+
+        const [sub] = await db
+            .select({
+                id: submissions.id,
+                paperId: submissions.paperId,
+                status: submissions.status,
+                correspondingAuthorId: submissions.correspondingAuthorId,
+                authorEmail: users.email,
+                authorName: userProfiles.fullName,
+                title: submissionVersions.title,
+            })
+            .from(submissions)
+            .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
+            .innerJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
+            .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
+            .where(eq(submissions.paperId, cleanPaperId))
+            .orderBy(desc(submissionVersions.versionNumber))
+            .limit(1);
+
+        if (!sub) {
+            return { success: false, error: "Manuscript not found or invalid link." };
+        }
+
+        const session = await getServerSession();
+        const isSessionAuthorized = Boolean(
+            session?.user &&
+                (session.user.role === "admin" ||
+                    session.user.role === "editor" ||
+                    session.user.id === sub.correspondingAuthorId),
+        );
+        const isTokenAuthorized = Boolean(
+            token && await verifyPaymentToken(sub.paperId, sub.authorEmail, token),
+        );
+
+        if (!isSessionAuthorized && !isTokenAuthorized) {
+            return {
+                success: true,
+                data: {
+                    verified: false,
+                    paperId: sub.paperId,
+                },
+            };
+        }
+
+        const [paymentRecord] = await db
+            .select({
+                amount: payments.amount,
+                currency: payments.currency,
+                status: payments.status,
+            })
+            .from(payments)
+            .where(eq(payments.submissionId, sub.id))
+            .limit(1);
+
+        // Authenticated owners and staff rely on their session, not a bearer token.
+        // Public email-verified access retains the registered short-lived token.
+        let issuedToken = "";
+        if (isTokenAuthorized && token) {
+            issuedToken = token;
+        } else if (!isSessionAuthorized) {
+            return { success: false, error: "Payment access verification is required." };
+        }
+
+        return {
+            success: true,
+            data: {
+                verified: true,
+                token: issuedToken,
+                manuscript: {
+                    id: sub.id,
+                    paperId: sub.paperId,
+                    status: sub.status,
+                    title: sub.title,
+                    authorName: sub.authorName || "Author",
+                    paymentAmount: paymentRecord?.amount?.toString() ?? null,
+                    paymentCurrency: paymentRecord?.currency ?? null,
+                    paymentStatus: paymentRecord?.status ?? null,
+                },
+            },
+        };
+    } catch (error) {
+        console.error("Get Payment Page Context Error:", error);
+        return serverError(error, "load payment context");
+    }
+}

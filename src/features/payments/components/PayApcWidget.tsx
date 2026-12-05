@@ -6,12 +6,14 @@ import { CreditCard, Loader2, ArrowRight } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from 'next/link';
-import { verifyPaymentAccess } from '@/actions/payments';
+import { requestPaymentAccessVerification, verifyPaymentAccess } from '@/actions/payments';
 
 export default function PayApcWidget() {
     const router = useRouter();
     const [paperId, setPaperId] = useState('');
     const [email, setEmail] = useState('');
+    const [verificationCode, setVerificationCode] = useState('');
+    const [codeSent, setCodeSent] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -29,11 +31,23 @@ export default function PayApcWidget() {
         setError(null);
 
         try {
-            const res = await verifyPaymentAccess(cleanId, cleanEmail);
+            if (!codeSent) {
+                const request = await requestPaymentAccessVerification(cleanId, cleanEmail);
+                if (request.success) {
+                    setCodeSent(true);
+                    setLoading(false);
+                    return;
+                }
+                setError(request.error);
+                setLoading(false);
+                return;
+            }
+
+            const res = await verifyPaymentAccess(cleanId, cleanEmail, verificationCode);
             if (res.success && res.data) {
-                router.push(`/payment/${res.data.paperId}?token=${res.data.token}&email=${encodeURIComponent(cleanEmail)}`);
+                router.push(`/payment/${res.data.paperId}?token=${res.data.token}`);
             } else {
-                setError(!res.success ? res.error : "Paper ID or email does not match.");
+                setError(!res.success ? res.error : "Verification failed.");
                 setLoading(false);
             }
         } catch {
@@ -67,6 +81,8 @@ export default function PayApcWidget() {
                         value={paperId}
                         onChange={(e) => {
                             setPaperId(e.target.value);
+                            setCodeSent(false);
+                            setVerificationCode('');
                             setError(null);
                         }}
                         className="input-standard w-full h-9 text-body-sm"
@@ -80,12 +96,27 @@ export default function PayApcWidget() {
                         value={email}
                         onChange={(e) => {
                             setEmail(e.target.value);
+                            setCodeSent(false);
+                            setVerificationCode('');
                             setError(null);
                         }}
                         className="input-standard w-full h-9 text-body-sm"
                         required
                     />
                 </div>
+
+                {codeSent && (
+                    <Input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="6-digit code sent to your email"
+                        value={verificationCode}
+                        onChange={(e) => setVerificationCode(e.target.value)}
+                        maxLength={6}
+                        required
+                    />
+                )}
 
                 {error && (
                     <p className="text-caption text-destructive font-semibold m-0">{error}</p>
@@ -103,7 +134,7 @@ export default function PayApcWidget() {
                         </>
                     ) : (
                         <>
-                            <span>Pay Publication Fee</span>
+                            <span>{codeSent ? "Verify Code & Continue" : "Send Verification Code"}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                         </>
                     )}

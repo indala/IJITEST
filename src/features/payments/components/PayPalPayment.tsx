@@ -54,10 +54,16 @@ export default function PayPalPayment({
             });
 
             if (res.success) {
-                toast.success("PayPal Payment Verified", {
-                    description: `Registered invoice ${res.invoiceNumber}. Your manuscript is cleared for publishing.`
-                });
-                if (onSuccess) onSuccess();
+                if (res.verified) {
+                    toast.success("PayPal Payment Verified", {
+                        description: `Registered invoice ${res.invoiceNumber}. Your manuscript is cleared for publishing.`
+                    });
+                    if (onSuccess) onSuccess();
+                } else {
+                    toast.info("PayPal Reference Submitted (Pending Verification)", {
+                        description: res.message
+                    });
+                }
             } else {
                 toast.error("Verification Failed", {
                     description: res.error
@@ -113,7 +119,7 @@ export default function PayPalPayment({
                             rel="noopener noreferrer"
                             onClick={() => setStep("confirm")}
                         >
-                            <span>Pay $50.00 via PayPal Portal</span>
+                            <span>Pay ${usdAmount} via PayPal Portal</span>
                             <ExternalLink className="size-4" />
                         </a>
                     </Button>

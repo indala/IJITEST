@@ -8,7 +8,8 @@ import { payments, submissions, journalSettings, userProfiles, users, submission
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { invalidateAuthorActionsCount, createNotification } from "./notifications";
+import { invalidateAuthorActionsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { getServerSession } from "@/lib/auth";
 import { verifyPaymentToken } from "@/lib/payment-token";
@@ -53,7 +54,7 @@ export async function createRazorpayOrder(
         }
 
         if (!isAuthorized && token) {
-            if (verifyPaymentToken(subRecord.paperId, subRecord.authorEmail, token)) {
+            if (await verifyPaymentToken(subRecord.paperId, subRecord.authorEmail, token)) {
                 isAuthorized = true;
             }
         }

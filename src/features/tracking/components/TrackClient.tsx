@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useActionState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSettingsContext } from '@/components/providers/SettingsContext';
-import { trackManuscript } from '@/actions/track';
+import { requestTrackingVerification, trackManuscript } from '@/actions/track';
 import type { ActionResponse, TrackedManuscript } from "@/db/contracts";
 import type { Submission, User as DBUser } from "@/db/models";
 import type { JournalSettings } from "@/db/protocols";
@@ -20,6 +20,8 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
     const searchParams = useSearchParams();
     const [paperIdInput, setPaperIdInput] = useState<Submission['paperId']>(searchParams.get('id') || '');
     const [emailInput, setEmailInput] = useState<DBUser['email']>('');
+    const [codeInput, setCodeInput] = useState<string>('');
+    const [codeSent, setCodeSent] = useState<boolean>(false);
 
     const [localState, setLocalState] = useState<ActionResponse<{ manuscript: TrackedManuscript }> | null>(null);
 
@@ -28,20 +30,41 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
             _prevState: ActionResponse<{ manuscript: TrackedManuscript }> | null,
             formData: FormData
         ): Promise<ActionResponse<{ manuscript: TrackedManuscript }> | null> => {
-            const paperId = formData.get('paperId') as string;
-            const email = formData.get('email') as string;
-            if (!paperId || !paperId.trim()) {
+            const paperId = (formData.get('paperId') as string) || '';
+            const email = (formData.get('email') as string) || '';
+            const verificationCode = (formData.get('verificationCode') as string) || '';
+
+            if (!paperId.trim()) {
                 const err: ActionResponse<{ manuscript: TrackedManuscript }> = { success: false, error: "Manuscript ID is required." };
                 setLocalState(err);
                 return err;
             }
-            if (!email || !email.trim()) {
+            if (!email.trim()) {
                 const err: ActionResponse<{ manuscript: TrackedManuscript }> = { success: false, error: "Email Address is required." };
                 setLocalState(err);
                 return err;
             }
+
             setLocalState(null);
-            const result = await trackManuscript(paperId.trim(), email.trim());
+
+            if (!codeSent) {
+                const reqRes = await requestTrackingVerification(paperId.trim(), email.trim());
+                if (!reqRes.success) {
+                    const err: ActionResponse<{ manuscript: TrackedManuscript }> = { success: false, error: reqRes.error };
+                    setLocalState(err);
+                    return err;
+                }
+                setCodeSent(true);
+                return null;
+            }
+
+            if (!verificationCode.trim()) {
+                const err: ActionResponse<{ manuscript: TrackedManuscript }> = { success: false, error: "Verification code is required." };
+                setLocalState(err);
+                return err;
+            }
+
+            const result = await trackManuscript(paperId.trim(), email.trim(), verificationCode.trim());
             setLocalState(result);
             return result;
         },
@@ -74,12 +97,27 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
             <TrackSearchForm
                 paperIdInput={paperIdInput}
                 emailInput={emailInput}
+                codeInput={codeInput}
+                codeSent={codeSent}
                 onPaperIdChange={(val) => {
                     setPaperIdInput(val);
+                    setCodeSent(false);
+                    setCodeInput('');
                     setLocalState(null);
                 }}
                 onEmailChange={(val) => {
                     setEmailInput(val);
+                    setCodeSent(false);
+                    setCodeInput('');
+                    setLocalState(null);
+                }}
+                onCodeChange={(val) => {
+                    setCodeInput(val);
+                    setLocalState(null);
+                }}
+                onResetCode={() => {
+                    setCodeSent(false);
+                    setCodeInput('');
                     setLocalState(null);
                 }}
                 formAction={formAction}

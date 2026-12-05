@@ -16,15 +16,15 @@ import { type Submission } from "@/db/types";
 import { eq, desc, and, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
-import { logSubmissionEvent } from "./event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { type ActionResponse, actionSuccess, actionError, serverError } from "@/lib/action-response";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
 import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 import {
-    createNotification,
     invalidateSubmittedSubmissionsCount,
 } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 
 export interface ManuscriptVerificationResult {

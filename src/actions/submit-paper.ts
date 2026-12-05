@@ -15,8 +15,9 @@ import {
 } from "@/db/schema";
 import { z } from "zod";
 import { revalidatePath, updateTag } from "next/cache";
-import { invalidateSubmittedSubmissionsCount, createNotification } from "./notifications";
-import { logSubmissionEvent } from "./event-log";
+import { invalidateSubmittedSubmissionsCount } from "./notifications";
+import { createNotification } from "@/lib/notification-service";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { eq, inArray } from "drizzle-orm";

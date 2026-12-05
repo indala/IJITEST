@@ -3,7 +3,7 @@ import { db } from "./db";
 import { reviewAssignments, submissions, submissionVersions, users, userProfiles } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendEmail, emailTemplates } from "./mail";
-import { createNotification } from "@/actions/notifications";
+import { createNotification } from "@/lib/notification-service";
 
 /**
  * Scan all active peer review assignments and send email and in-app reminders/escalations

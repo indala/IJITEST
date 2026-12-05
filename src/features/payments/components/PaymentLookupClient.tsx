@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from 'next/link';
-import { verifyPaymentAccess } from '@/actions/payments';
+import { requestPaymentAccessVerification, verifyPaymentAccess } from '@/actions/payments';
 
 export default function PaymentLookupClient() {
     const router = useRouter();
     const [paperId, setPaperId] = useState('');
     const [email, setEmail] = useState('');
+    const [verificationCode, setVerificationCode] = useState('');
+    const [codeSent, setCodeSent] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -35,11 +37,23 @@ export default function PaymentLookupClient() {
         setError(null);
 
         try {
-            const res = await verifyPaymentAccess(cleanId, cleanEmail);
+            if (!codeSent) {
+                const request = await requestPaymentAccessVerification(cleanId, cleanEmail);
+                if (request.success) {
+                    setCodeSent(true);
+                    setLoading(false);
+                    return;
+                }
+                setError(request.error);
+                setLoading(false);
+                return;
+            }
+
+            const res = await verifyPaymentAccess(cleanId, cleanEmail, verificationCode);
             if (res.success && res.data) {
-                router.push(`/payment/${res.data.paperId}?token=${res.data.token}&email=${encodeURIComponent(cleanEmail)}`);
+                router.push(`/payment/${res.data.paperId}?token=${res.data.token}`);
             } else {
-                setError(!res.success ? res.error : "No matching manuscript found for this ID and registered email.");
+                setError(!res.success ? res.error : "Verification failed.");
                 setLoading(false);
             }
         } catch {
@@ -94,6 +108,8 @@ export default function PaymentLookupClient() {
                                 value={paperId}
                                 onChange={(e) => {
                                     setPaperId(e.target.value);
+                                    setCodeSent(false);
+                                    setVerificationCode('');
                                     setError(null);
                                 }}
                                 required
@@ -115,6 +131,8 @@ export default function PaymentLookupClient() {
                                 value={email}
                                 onChange={(e) => {
                                     setEmail(e.target.value);
+                                    setCodeSent(false);
+                                    setVerificationCode('');
                                     setError(null);
                                 }}
                                 required
@@ -124,6 +142,26 @@ export default function PaymentLookupClient() {
                                 The primary email used during paper submission.
                             </p>
                         </div>
+
+                        {codeSent && (
+                            <div className="space-y-2">
+                                <label htmlFor="payment-verification-code" className="block text-label text-foreground font-semibold">
+                                    Email Verification Code
+                                </label>
+                                <Input
+                                    id="payment-verification-code"
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="6-digit code sent to your email"
+                                    value={verificationCode}
+                                    onChange={(e) => setVerificationCode(e.target.value)}
+                                    maxLength={6}
+                                    required
+                                    className="h-11 text-body-sm"
+                                />
+                            </div>
+                        )}
 
                         <div className="pt-3">
                             <Button
@@ -138,7 +176,7 @@ export default function PaymentLookupClient() {
                                     </>
                                 ) : (
                                     <>
-                                        <span>Verify & Access Invoice</span>
+                                        <span>{codeSent ? "Verify Code & Access Invoice" : "Send Verification Code"}</span>
                                         <ArrowRight className="w-4 h-4" />
                                     </>
                                 )}

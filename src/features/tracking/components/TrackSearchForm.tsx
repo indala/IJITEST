@@ -1,9 +1,11 @@
-import { Search, ShieldAlert, FileText, User, ArrowRight, Loader2 } from 'lucide-react';
+import { Search, ShieldAlert, FileText, User, ArrowRight, Loader2, KeyRound } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import type { Submission, User as DBUser } from "@/db/models";
+import type { JournalSettings } from "@/db/protocols";
 
-function TrackButton() {
+function TrackButton({ label }: { label: string }) {
     const { pending } = useFormStatus();
     return (
         <Button
@@ -14,25 +16,26 @@ function TrackButton() {
         >
             {pending ? (
                 <>
-                    Searching <Loader2 className="w-4 h-4 animate-spin" />
+                    Processing <Loader2 className="w-4 h-4 animate-spin" />
                 </>
             ) : (
                 <>
-                    Track Manuscript <ArrowRight className="w-4 h-4" />
+                    {label} <ArrowRight className="w-4 h-4" />
                 </>
             )}
         </Button>
     );
 }
 
-import type { Submission, User as DBUser } from "@/db/models";
-import type { JournalSettings } from "@/db/protocols";
-
 interface TrackSearchFormProps {
     paperIdInput: Submission['paperId'];
     emailInput: DBUser['email'];
+    codeInput: string;
+    codeSent: boolean;
     onPaperIdChange: (val: Submission['paperId']) => void;
     onEmailChange: (val: DBUser['email']) => void;
+    onCodeChange: (val: string) => void;
+    onResetCode: () => void;
     formAction: (formData: FormData) => void;
     journalShortName?: JournalSettings['journalShortName'];
 }
@@ -40,8 +43,12 @@ interface TrackSearchFormProps {
 export function TrackSearchForm({
     paperIdInput,
     emailInput,
+    codeInput,
+    codeSent,
     onPaperIdChange,
     onEmailChange,
+    onCodeChange,
+    onResetCode,
     formAction,
     journalShortName = '',
 }: TrackSearchFormProps) {
@@ -55,7 +62,7 @@ export function TrackSearchForm({
                     <div className="text-center sm:text-left space-y-0.5">
                         <h2 className="m-0 text-white">Track Manuscript Status</h2>
                         <p className="text-white/70 m-0 flex items-center justify-center sm:justify-start gap-1.5">
-                            <ShieldAlert className="w-3.5 h-3.5 text-white/50" /> Secure Double-Blind Tracking
+                            <ShieldAlert className="w-3.5 h-3.5 text-white/50" /> Secure Email-Verified Tracking
                         </p>
                     </div>
                 </div>
@@ -72,6 +79,7 @@ export function TrackSearchForm({
                                 value={paperIdInput}
                                 onChange={(e) => onPaperIdChange(e.target.value)}
                                 required
+                                readOnly={codeSent}
                                 className="h-10 rounded-lg bg-muted/20 border-border/70 text-primary px-3 text-body-sm"
                                 placeholder={`${journalShortName}-2026-XXX`}
                             />
@@ -91,6 +99,7 @@ export function TrackSearchForm({
                                 onChange={(e) => onEmailChange(e.target.value)}
                                 autoFocus={!!paperIdInput && !emailInput}
                                 required
+                                readOnly={codeSent}
                                 className="h-10 rounded-lg bg-muted/20 border-border/70 text-primary px-3 text-body-sm"
                                 placeholder="author@institution.edu"
                             />
@@ -99,8 +108,45 @@ export function TrackSearchForm({
                             </div>
                         </div>
                     </div>
+
+                    {codeSent && (
+                        <div className="sm:col-span-2 space-y-2 p-3.5 rounded-lg bg-muted/30 border border-border/60">
+                            <div className="flex items-center justify-between gap-2">
+                                <label htmlFor="track-verification-code" className="text-label text-primary font-semibold">
+                                    Email Verification Code
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={onResetCode}
+                                    className="text-caption text-secondary hover:underline cursor-pointer"
+                                >
+                                    Change email / request new code
+                                </button>
+                            </div>
+                            <div className="relative">
+                                <Input
+                                    id="track-verification-code"
+                                    name="verificationCode"
+                                    value={codeInput}
+                                    onChange={(e) => onCodeChange(e.target.value)}
+                                    required
+                                    autoFocus
+                                    maxLength={12}
+                                    className="h-10 rounded-lg bg-background border-border/70 text-primary px-3 font-mono tracking-widest text-body-sm"
+                                    placeholder="Enter 6-digit code sent to your email"
+                                />
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/40">
+                                    <KeyRound className="w-4 h-4" />
+                                </div>
+                            </div>
+                            <p className="text-caption text-muted-foreground m-0">
+                                If your Paper ID and corresponding author email match our records, a one-time 6-digit code has been sent (valid for 15 minutes).
+                            </p>
+                        </div>
+                    )}
+
                     <div className="sm:col-span-2 pt-2">
-                        <TrackButton />
+                        <TrackButton label={codeSent ? "Verify & Track Manuscript" : "Send Verification Code"} />
                     </div>
                 </form>
             </div>
