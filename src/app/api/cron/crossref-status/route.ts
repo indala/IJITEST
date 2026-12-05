@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { publications } from "@/db/schema";
 import { isCrossrefWorkForDoi, parseCrossrefSubmissionReport } from "@/lib/crossref-status";
 import { getCrossrefConfig } from "@/lib/doi-config";
-import { logSubmissionEvent } from "@/actions/event-log";
+import { logSubmissionEvent } from "@/lib/event-log";
 import { revalidatePath } from "next/cache";
 import { purgeCacheTags } from "@/lib/cache-invalidation";
 import { CACHE_TAGS } from "@/lib/cache-tags";
