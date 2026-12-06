@@ -1,0 +1,314 @@
+"use server";
+import "server-only";
+
+import { createHash } from "node:crypto";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import {
+    submissionFiles,
+    submissionFileBlindingChecks,
+    submissionVersions,
+    users,
+    userProfiles,
+} from "@/db/schema";
+import type { BlindingChecklist } from "@/db/schema";
+import { getServerSession } from "@/lib/auth";
+import { downloadFileFromStorage } from "@/lib/fs-utils";
+import { logSubmissionEvent } from "@/lib/event-log";
+import {
+    dispatchVerifiedRevisionInvitationsService,
+    retryPendingRevisionInvitationsService,
+    type RevisionInvitationServiceDeps,
+} from "@/lib/revision-invitation-service";
+import { emailTemplates, sendEmail } from "@/lib/mail";
+import { invalidateReviewerAssignmentsCount } from "./notifications";
+import { type ActionResponse, serverError } from "@/lib/action-response";
+
+const REVIEWABLE_FILE_TYPES = ["blindedManuscript", "reviewerPdf", "supplementary"] as const;
+
+const checklistKeys: (keyof BlindingChecklist)[] = [
+    "fileMetadataReviewed",
+    "authorIdentifiersRemoved",
+    "commentsAndTrackedChangesReviewed",
+    "visibleContentReviewed",
+];
+
+export interface BlindingReviewFile {
+    fileId: number;
+    fileType: (typeof REVIEWABLE_FILE_TYPES)[number];
+    fileUrl: string;
+    originalName: string | null;
+    fileSize: number | null;
+    status: "pending" | "verified" | "rejected";
+    notes: string | null;
+    checkedAt: Date | null;
+    checkedByName: string | null;
+    checklist: BlindingChecklist | null;
+}
+
+function isStaffRole(role: string): boolean {
+    return role === "admin" || role === "editor";
+}
+
+function isCompleteChecklist(fileType: (typeof REVIEWABLE_FILE_TYPES)[number], checklist: BlindingChecklist): boolean {
+    return checklistKeys.every((key) => checklist[key] === true)
+        && (fileType !== "supplementary" || checklist.supplementaryMaterialReviewed === true);
+}
+
+export async function getSubmissionBlindingFiles(
+    submissionId: number,
+): Promise<ActionResponse<BlindingReviewFile[]>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !isStaffRole(session.user.role)) {
+            return { success: false, error: "Admin or editor access required." };
+        }
+        if (!Number.isSafeInteger(submissionId) || submissionId <= 0) {
+            return { success: false, error: "Invalid submission." };
+        }
+
+        const [version] = await db.select({ id: submissionVersions.id })
+            .from(submissionVersions)
+            .where(eq(submissionVersions.submissionId, submissionId))
+            .orderBy(desc(submissionVersions.versionNumber))
+            .limit(1);
+        if (!version) return { success: true, data: [] };
+
+        const [blindedSource] = await db.select({ id: submissionFiles.id })
+            .from(submissionFiles)
+            .where(and(
+                eq(submissionFiles.versionId, version.id),
+                eq(submissionFiles.fileType, "blindedManuscript"),
+            ))
+            .limit(1);
+
+        const rows = await db.select({
+            fileId: submissionFiles.id,
+            fileType: submissionFiles.fileType,
+            fileUrl: submissionFiles.fileUrl,
+            originalName: submissionFiles.originalName,
+            fileSize: submissionFiles.fileSize,
+            check: submissionFileBlindingChecks,
+            checkedByName: userProfiles.fullName,
+        })
+            .from(submissionFiles)
+            .leftJoin(submissionFileBlindingChecks, eq(submissionFileBlindingChecks.submissionFileId, submissionFiles.id))
+            .leftJoin(users, eq(submissionFileBlindingChecks.checkedBy, users.id))
+            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
+            .where(and(
+                eq(submissionFiles.versionId, version.id),
+                inArray(submissionFiles.fileType, [...REVIEWABLE_FILE_TYPES]),
+            ));
+
+        const files: BlindingReviewFile[] = rows.map((row) => {
+            const snapshotMatches = row.check
+                && row.check.fileUrlSnapshot === row.fileUrl
+                && row.check.fileSizeSnapshot === row.fileSize
+                && (row.fileType !== "reviewerPdf" || row.check.sourceFileId === blindedSource?.id);
+            return {
+                fileId: row.fileId,
+                fileType: row.fileType as BlindingReviewFile["fileType"],
+                fileUrl: row.fileUrl,
+                originalName: row.originalName,
+                fileSize: row.fileSize,
+                status: snapshotMatches ? row.check!.status : "pending",
+                notes: snapshotMatches ? row.check!.notes : null,
+                checkedAt: snapshotMatches ? row.check!.checkedAt : null,
+                checkedByName: snapshotMatches ? row.checkedByName : null,
+                checklist: snapshotMatches ? row.check!.checklist : null,
+            };
+        });
+
+        return { success: true, data: files };
+    } catch (error) {
+        return serverError(error, "load blinding verification files");
+    }
+}
+
+export async function verifySubmissionFileBlinding(
+    fileId: number,
+    status: "verified" | "rejected",
+    checklist: BlindingChecklist,
+    notes: string,
+): Promise<ActionResponse> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !isStaffRole(session.user.role)) {
+            return { success: false, error: "Admin or editor access required." };
+        }
+        if (!Number.isSafeInteger(fileId) || fileId <= 0 || !["verified", "rejected"].includes(status)) {
+            return { success: false, error: "Invalid blinding verification request." };
+        }
+        if (!checklist || checklistKeys.some((key) => typeof checklist[key] !== "boolean")
+            || typeof checklist.supplementaryMaterialReviewed !== "boolean") {
+            return { success: false, error: "Complete the blinding review checklist." };
+        }
+        const cleanNotes = typeof notes === "string" ? notes.trim() : "";
+        if (status === "verified" && cleanNotes.length > 2000) {
+            return { success: false, error: "Verification notes must be 2,000 characters or fewer." };
+        }
+        if (status === "rejected" && (cleanNotes.length < 5 || cleanNotes.length > 2000)) {
+            return { success: false, error: "Provide a rejection reason between 5 and 2,000 characters." };
+        }
+        if (status === "verified" && !isCompleteChecklist("blindedManuscript", checklist)) {
+            return { success: false, error: "All required blinding checks must be confirmed before verification." };
+        }
+
+        const [file] = await db.select({
+            id: submissionFiles.id,
+            versionId: submissionFiles.versionId,
+            fileType: submissionFiles.fileType,
+            fileUrl: submissionFiles.fileUrl,
+            fileSize: submissionFiles.fileSize,
+            submissionId: submissionVersions.submissionId,
+        })
+            .from(submissionFiles)
+            .innerJoin(submissionVersions, eq(submissionFiles.versionId, submissionVersions.id))
+            .where(eq(submissionFiles.id, fileId))
+            .limit(1);
+
+        if (!file || !REVIEWABLE_FILE_TYPES.includes(file.fileType as (typeof REVIEWABLE_FILE_TYPES)[number])) {
+            return { success: false, error: "This file is not eligible for reviewer blinding verification." };
+        }
+        if (status === "verified" && !isCompleteChecklist(file.fileType as BlindingReviewFile["fileType"], checklist)) {
+            return { success: false, error: "The supplementary material check is required for supplementary files." };
+        }
+
+        let sourceFileId: number | null = null;
+        if (file.fileType === "reviewerPdf") {
+            const [source] = await db.select({ id: submissionFiles.id })
+                .from(submissionFiles)
+                .where(and(
+                    eq(submissionFiles.versionId, file.versionId),
+                    eq(submissionFiles.fileType, "blindedManuscript"),
+                ))
+                .limit(1);
+            if (!source) return { success: false, error: "A blinded source manuscript is required before verifying the reviewer PDF." };
+            sourceFileId = source.id;
+        }
+
+        const bytes = await downloadFileFromStorage(file.fileUrl);
+        if (bytes.length === 0 || (file.fileSize !== null && file.fileSize > 0 && bytes.length !== file.fileSize)) {
+            return { success: false, error: "Stored file size does not match its submission record. Re-upload the file before verification." };
+        }
+        const fileSha256 = createHash("sha256").update(bytes).digest("hex");
+        const checkedAt = new Date();
+
+        await db.insert(submissionFileBlindingChecks).values({
+            submissionFileId: file.id,
+            versionId: file.versionId,
+            sourceFileId,
+            fileUrlSnapshot: file.fileUrl,
+            fileSizeSnapshot: file.fileSize,
+            fileSha256,
+            status,
+            checklist,
+            notes: cleanNotes || null,
+            checkedBy: session.user.id,
+            checkedAt,
+        }).onDuplicateKeyUpdate({
+            set: {
+                versionId: file.versionId,
+                sourceFileId,
+                fileUrlSnapshot: file.fileUrl,
+                fileSizeSnapshot: file.fileSize,
+                fileSha256,
+                status,
+                checklist,
+                notes: cleanNotes || null,
+                checkedBy: session.user.id,
+                checkedAt,
+            },
+        });
+
+        await logSubmissionEvent({
+            submissionId: file.submissionId,
+            eventType: status === "verified" ? "blinding_file_verified" : "blinding_file_rejected",
+            userId: session.user.id,
+            description: `${file.fileType} ${status} by editorial staff.`,
+            metadata: {
+                fileId: file.id,
+                fileType: file.fileType,
+                fileSha256,
+                notes: cleanNotes || undefined,
+            },
+        });
+
+        revalidatePath(`/admin/submissions/${file.submissionId}`);
+        revalidatePath(`/editor/submissions/${file.submissionId}`);
+        revalidatePath("/admin/reviews");
+        revalidatePath("/editor/reviews");
+
+        let dispatchedCount = 0;
+        if (status === "verified") {
+            const dispatchResult = await dispatchVerifiedRevisionInvitationsService(
+                getRevisionInvitationServiceDeps(),
+                file.submissionId,
+                file.versionId,
+            );
+            dispatchedCount = dispatchResult.dispatchedCount;
+            if (dispatchedCount > 0) revalidatePath("/reviewer/reviews");
+        }
+
+        const message = status === "verified"
+            ? dispatchedCount > 0
+                ? `File verified for double-blind review. Dispatched ${dispatchedCount} prepared reviewer invitation(s).`
+                : "File verified for double-blind review."
+            : "File marked as not suitable for reviewer access.";
+        return { success: true, message };
+    } catch (error) {
+        return serverError(error, "verify submission file blinding");
+    }
+}
+
+function getRevisionInvitationServiceDeps(): RevisionInvitationServiceDeps {
+    return {
+        db,
+        sendEmailFn: sendEmail,
+        renderInvitationEmailFn: ({ reviewerName, title, deadlineStr, paperId, invitationToken }) =>
+            emailTemplates.reviewAssignment(reviewerName, title, deadlineStr, paperId, undefined, invitationToken),
+        logEventFn: logSubmissionEvent,
+        invalidateReviewerCountFn: invalidateReviewerAssignmentsCount,
+    };
+}
+
+/**
+ * Staff-only safe retry for prepared revision invitations or failed/stale-lease invitation emails
+ * after Gate D verification has passed. Never holds a DB lock during SMTP and never creates
+ * duplicate assignments or in-app notifications.
+ */
+export async function retryPendingRevisionInvitations(
+    submissionId: number,
+): Promise<ActionResponse<{ dispatchedCount: number; retriedEmailCount: number }>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !isStaffRole(session.user.role)) {
+            return { success: false, error: "Admin or editor access required." };
+        }
+        if (!Number.isSafeInteger(submissionId) || submissionId <= 0) {
+            return { success: false, error: "Invalid submission." };
+        }
+
+        const result = await retryPendingRevisionInvitationsService(
+            getRevisionInvitationServiceDeps(),
+            submissionId,
+            session.user.id,
+        );
+        if (!result.success || !result.data) {
+            return { success: false, error: result.error || "Unable to retry pending revision invitations." };
+        }
+
+        revalidatePath("/reviewer/reviews");
+        return {
+            success: true,
+            data: {
+                dispatchedCount: result.data.dispatchedCount,
+                retriedEmailCount: result.data.retriedEmailCount,
+            },
+            message: `Dispatched ${result.data.dispatchedCount} prepared invitation(s) and retried ${result.data.retriedEmailCount} pending email(s).`,
+        };
+    } catch (error) {
+        return serverError(error, "retry pending revision invitations");
+    }
+}

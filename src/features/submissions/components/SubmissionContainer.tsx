@@ -41,7 +41,6 @@ const getStatusVariant = (status: string) => {
         case 'accepted': return 'bg-purple-600 text-white border-purple-700 shadow-sm';
         case 'rejected': return 'bg-rose-600 text-white border-rose-700 shadow-sm';
         case 'retracted': return 'bg-red-700 text-white border-red-800 shadow-sm';
-        case 'paymentPending': return 'bg-emerald-600 text-white border-emerald-700 shadow-sm';
         case 'published': return 'bg-cyan-600 text-white border-cyan-700 shadow-sm';
         default: return 'bg-muted text-muted-foreground border-none';
     }

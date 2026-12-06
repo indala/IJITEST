@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
     reviewAssignments,
@@ -11,6 +11,7 @@ import {
     reviewerSuggestions,
 } from "@/db/schema";
 import type { ActiveReview, UnassignedPaper } from "@/db/types";
+import { canReviewerAccessAssignment } from "@/lib/payment-policy";
 
 export async function listActiveReviews(
     reviewerId?: string,
@@ -41,6 +42,7 @@ export async function listActiveReviews(
             status: reviewAssignments.status,
             assignedAt: reviewAssignments.assignedAt,
             deadline: reviewAssignments.deadline,
+            invitationTokenExpiresAt: reviewAssignments.invitationTokenExpiresAt,
             reviewRound: reviewAssignments.reviewRound,
             submissionId: reviewAssignments.submissionId,
             paperId: submissions.paperId,
@@ -65,11 +67,45 @@ export async function listActiveReviews(
         .leftJoin(feedbackSubquery, eq(reviewAssignments.versionId, feedbackSubquery.versionId))
         .$dynamic();
 
+    const now = new Date();
+    const todayInJournalTimezone = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(now);
     const query = reviewerId
-        ? baseQuery.where(eq(reviewAssignments.reviewerId, reviewerId))
+        ? baseQuery.where(and(
+            eq(reviewAssignments.reviewerId, reviewerId),
+            or(
+                and(
+                    eq(reviewAssignments.status, "assigned"),
+                    isNotNull(reviewAssignments.invitationToken),
+                    or(isNull(reviewAssignments.invitationTokenExpiresAt), gt(reviewAssignments.invitationTokenExpiresAt, now)),
+                ),
+                and(
+                    eq(reviewAssignments.status, "accepted"),
+                    or(isNull(reviewAssignments.deadline), sql`${reviewAssignments.deadline} >= ${todayInJournalTimezone}`),
+                ),
+                eq(reviewAssignments.status, "completed"),
+            ),
+        ))
         : baseQuery;
 
-    return query.orderBy(desc(reviewAssignments.assignedAt)).limit(200) as Promise<ActiveReview[]>;
+    const rows = await query.orderBy(desc(reviewAssignments.assignedAt)).limit(200);
+    return rows.map((row) => {
+        const invitationExpired = row.status === "assigned" && row.invitationTokenExpiresAt
+            && new Date(row.invitationTokenExpiresAt) < now;
+        const deadlineExpired = row.status === "accepted"
+            && !canReviewerAccessAssignment(row.status, row.deadline, now);
+        if (invitationExpired || deadlineExpired) {
+            return { ...row, status: "expired" as const, manuscriptPath: null };
+        }
+        if (reviewerId && row.status !== "accepted") {
+            return { ...row, manuscriptPath: null };
+        }
+        return row;
+    }) as ActiveReview[];
 }
 
 export async function listUnassignedPapers(): Promise<UnassignedPaper[]> {

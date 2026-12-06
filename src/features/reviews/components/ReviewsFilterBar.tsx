@@ -32,8 +32,12 @@ export function ReviewsFilterBar({
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-border bg-card">
                     <SelectItem value="all" className="font-bold text-xs uppercase tracking-widest">All Records</SelectItem>
-                    <SelectItem value="assigned" className="font-bold text-xs uppercase tracking-widest">Pending Evaluation</SelectItem>
-                    <SelectItem value="completed" className="font-bold text-xs uppercase tracking-widest">Audit Completed</SelectItem>
+                    <SelectItem value="assigned" className="font-bold text-xs uppercase tracking-widest">Invitation Sent</SelectItem>
+                    <SelectItem value="accepted" className="font-bold text-xs uppercase tracking-widest">Accepted</SelectItem>
+                    <SelectItem value="completed" className="font-bold text-xs uppercase tracking-widest">Completed</SelectItem>
+                    <SelectItem value="declined" className="font-bold text-xs uppercase tracking-widest">Declined</SelectItem>
+                    <SelectItem value="revoked" className="font-bold text-xs uppercase tracking-widest">Revoked</SelectItem>
+                    <SelectItem value="expired" className="font-bold text-xs uppercase tracking-widest">Expired</SelectItem>
                 </SelectContent>
             </Select>
         </div>

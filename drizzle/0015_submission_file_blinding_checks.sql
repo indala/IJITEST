@@ -1,0 +1,25 @@
+-- Per-file double-blind review sign-off; not applied to any database.
+CREATE TABLE `submission_file_blinding_checks` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `submission_file_id` int NOT NULL,
+  `version_id` int NOT NULL,
+  `source_file_id` int DEFAULT NULL,
+  `file_url_snapshot` varchar(500) NOT NULL,
+  `file_size_snapshot` int DEFAULT NULL,
+  `file_sha256` varchar(64) NOT NULL,
+  `status` enum('verified','rejected') NOT NULL,
+  `checklist` json NOT NULL,
+  `notes` text DEFAULT NULL,
+  `checked_by` varchar(36) DEFAULT NULL,
+  `checked_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `submission_file_blinding_file_unique` (`submission_file_id`),
+  KEY `submission_file_blinding_version_idx` (`version_id`),
+  KEY `submission_file_blinding_status_idx` (`status`),
+  CONSTRAINT `submission_file_blinding_file_fk` FOREIGN KEY (`submission_file_id`) REFERENCES `submission_files` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `submission_file_blinding_version_fk` FOREIGN KEY (`version_id`) REFERENCES `submission_versions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `submission_file_blinding_source_fk` FOREIGN KEY (`source_file_id`) REFERENCES `submission_files` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `submission_file_blinding_checker_fk` FOREIGN KEY (`checked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -18,6 +18,7 @@ interface SubmissionDecisionActionsProps {
     paperTitle: Version['title'];
     status: SubmissionStatus;
     paymentStatus?: string | null | undefined;
+    canWaive?: boolean;
 }
 
 export function SubmissionDecisionActions({
@@ -25,7 +26,8 @@ export function SubmissionDecisionActions({
     paperId,
     paperTitle,
     status,
-    paymentStatus
+    paymentStatus,
+    canWaive = false,
 }: SubmissionDecisionActionsProps) {
 
     // 1. Decision Action (Accept/Reject)
@@ -79,9 +81,9 @@ export function SubmissionDecisionActions({
         );
     }
 
-    // Allow waiving if payment is pending, paper is accepted, or paper is published but payment is unpaid
-    const isUnpaid = paymentStatus && !['paid', 'verified', 'waived'].includes(paymentStatus);
-    if (status === 'accepted' || status === 'paymentPending' || isUnpaid) {
+    // Waivers are financial decisions available only after editorial acceptance.
+    const isSettled = paymentStatus && ['paid', 'verified', 'waived'].includes(paymentStatus);
+    if (canWaive && ['accepted', 'published'].includes(status) && !isSettled) {
         return (
             <form action={waiveAction}>
                 <WaiveButton />

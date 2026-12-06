@@ -2,8 +2,8 @@
 import "server-only"
 
 import { db } from "@/lib/db";
-import { contactMessages, submissions, reviewAssignments, notifications } from "@/db/schema";
-import { eq, count, and, inArray, desc } from "drizzle-orm";
+import { contactMessages, submissions, reviewAssignments, notifications, payments } from "@/db/schema";
+import { eq, count, and, inArray, desc, or, isNull, gt, sql } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { type Notification } from "@/db/types";
 import { type ActionResponse, serverError } from "@/lib/action-response";
@@ -72,7 +72,16 @@ async function getReviewerAssignmentsCountCached(userId: string): Promise<number
             .from(reviewAssignments)
             .where(and(
                 eq(reviewAssignments.reviewerId, userId),
-                inArray(reviewAssignments.status, ['assigned', 'accepted'])
+                or(
+                    and(
+                        eq(reviewAssignments.status, 'assigned'),
+                        or(isNull(reviewAssignments.invitationTokenExpiresAt), gt(reviewAssignments.invitationTokenExpiresAt, new Date()))
+                    ),
+                    and(
+                        eq(reviewAssignments.status, 'accepted'),
+                        or(isNull(reviewAssignments.deadline), sql`${reviewAssignments.deadline} >= ${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())}`)
+                    )
+                )
             ));
         return result[0]?.count ?? 0;
     } catch (error) {
@@ -90,9 +99,13 @@ async function getAuthorActionsCountCached(userId: string): Promise<number> {
         cacheLogger.miss(CACHE_TAGS.AUTHOR_ACTIONS_COUNT(userId));
         const result = await db.select({ count: count() })
             .from(submissions)
+            .leftJoin(payments, eq(payments.submissionId, submissions.id))
             .where(and(
                 eq(submissions.correspondingAuthorId, userId),
-                inArray(submissions.status, ['revisionRequested', 'paymentPending'])
+                or(
+                    eq(submissions.status, 'revisionRequested'),
+                    inArray(payments.status, ['pending', 'failed'])
+                )
             ));
         return result[0]?.count ?? 0;
     } catch (error) {

@@ -37,9 +37,10 @@ interface SendEmailProps {
         content?: string | Buffer;
         contentType?: string;
     }>;
+    headers?: Record<string, string>;
 }
 
-export async function sendEmail({ to, subject, text, html, attachments }: SendEmailProps) {
+export async function sendEmail({ to, subject, text, html, attachments, headers }: SendEmailProps) {
     try {
         const info = await transporter.sendMail({
             from: `"${process.env["EMAIL_FROM_NAME"] || 'IJITEST Editor'}" <${process.env["EMAIL_FROM"]}>`,
@@ -48,6 +49,7 @@ export async function sendEmail({ to, subject, text, html, attachments }: SendEm
             text,
             html: html ? sanitizeEmailHtml(html) : undefined,
             attachments,
+            headers,
         });
 
         console.log("Message sent: %s", info.messageId);
@@ -147,17 +149,16 @@ export const emailTemplates = {
         }, setupUrl ? { text: 'Activate Reviewer Account', url: setupUrl } : { text: 'Review Manuscript & Respond', url: targetUrl });
     },
 
-    manuscriptAcceptance: async (authorName: string, paperTitle: string, paperId: string, isFree: boolean = false, _authorEmail?: string) => {
-        const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
+    manuscriptAcceptance: async (authorName: string, paperTitle: string, paperId: string) => {
+        const authorPortalUrl = `${process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org'}/author`;
         return getCompiledEmailTemplate("DECISION_ACCEPT", {
             authorName,
             paperTitle,
             paperId,
-            actionUrl: !isFree ? paymentUrl : `${baseUrl}/author`,
+            actionUrl: authorPortalUrl,
         }, {
-            text: !isFree ? 'Complete Publication & Payment' : 'Access Author Dashboard',
-            url: !isFree ? paymentUrl : `${baseUrl}/author`
+            text: 'Access Author Dashboard',
+            url: authorPortalUrl,
         });
     },
 

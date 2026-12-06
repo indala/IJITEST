@@ -418,6 +418,17 @@ The approved role set is exactly `admin`, `editor`, `reviewer`, and `author`. Do
 - **Admin:** sole staff role with finance administration, payment verification, waivers, invoices, and access to payment evidence.
 - **Editor:** full authorized editorial workflow; no invoice, payment amount, transaction reference, provider details, payment-proof URL/file, or finance administration access.
 - **Reviewer:** assigned, version-scoped blinded manuscript and review access only; no finance access.
+
+## 14. Current Gate Implementation Status & GROBID Boundary (2026-12-06)
+
+- **Gate A (Editorial/financial separation):** Implemented locally. Acceptance/rejection are editorial decisions; APC eligibility starts after acceptance; payment/waiver actions do not mutate editorial status.
+- **Gate B (Admin-only finance authorization):** Implemented locally. Finance operations, invoices, receipts, and payment proofs are restricted to admins (plus corresponding authors for their own payments); editors have no finance access.
+- **Gate C (Reviewer assignment lifecycle):** Implemented locally (`0014_review_assignment_lifecycle.sql`, not applied). Completed, declined, revoked, and expired assignments lose manuscript access; access is version- and round-scoped.
+- **Gate D (Per-file blinding verification):** Implemented locally (`0015_submission_file_blinding_checks.sql`, not applied). Each reviewer-visible file requires editorial checklist sign-off and SHA-256 verification before assignment or reviewer download.
+- **Gate E (Reviewer continuity & controlled replacement):** Implemented locally (no new migration required). Revision submissions prepare carry-forward assignments for eligible previous-round reviewers, and invitations are dispatched only after the new version passes Gate D verification. Replacement requires admin/editor authorization, a mandatory reason, and records an audit event without exposing reviewer identities to authors.
+- **Gate F (Authenticated end-to-end verification):** Pending. Authenticated browser and production verification have **not** been completed.
+- **GROBID boundary:** GROBID is not required for submission, technical screening, peer review, revision, or editorial acceptance. Automated GROBID extraction is deferred to final production after formal acceptance once a private provider is available; unpublished manuscripts must never be sent to a public GROBID demo.
+
 - **Author:** own submissions, decisions, invoices, payments, and payment evidence only.
 
 Finance authorization must be enforced server-side across actions, repositories, route handlers, provider flows, notifications, and file access. Hiding UI controls is not sufficient.
@@ -431,3 +442,29 @@ Ten waived payment rows have `paid_at` and transaction references populated. The
 ### Gate A implementation boundary
 
 The application refactor must remove payment-driven editorial status changes and stop using `paymentPending` as a submission/editorial state. It must preserve current published records and existing event history. Any future database migration requires a verified restorable backup and a per-record reconciliation report.
+
+
+## Gate A implementation update — 2026-12-06
+
+Local implementation is complete but not committed/pushed:
+
+- Editorial acceptance/rejection now persists `status`, `finalDecision`, `decisionAt`, and `decisionBy`; APC amount is no longer read by the editorial decision action.
+- Acceptance emails and notifications are editorial-only. Invoice/payment requests are a separate finance action after acceptance.
+- Invoice initialization, payment portal access, Razorpay/PayPal flows, and waivers enforce accepted/published eligibility.
+- Manual/provider settlement and waivers no longer modify submission status.
+- Waiver writes now set `paid_at = NULL`; historical waived rows remain unchanged pending reconciliation.
+- Camera-ready upload and payment evidence no longer move the submission into `paymentPending`.
+- UI and author-action counters read editorial status and payment status independently.
+- The legacy enum value remains temporarily for schema compatibility; no new workflow writes it. Its label is normalized to “Accepted for Publication”.
+
+Validation after Gate A changes: 92 tests passed, TypeScript passed, ESLint passed. No production database/schema/deployment changes. Authenticated integration/browser verification remains outstanding. See `.task-summaries/phase-4-editorial-financial-state-separation.md`.
+
+
+## Gate B implementation note ? finance confidentiality
+
+The approved four-role model remains unchanged. Finance operations are restricted to administrators. Editors and reviewers do not receive payment records, APC amounts/status, invoice details, transaction references, or payment-proof metadata through submission-detail server actions. Editors retain editorial manuscript access, while the private file proxy denies `paymentProof`. Authors may access only their own payment workflow; administrators retain finance oversight. Provider callbacks use a server-only receipt dispatcher, while the public receipt action checks admin/corresponding-author authorization. A waiver is not treated as a cash receipt. These controls are implemented locally and remain subject to authenticated browser/integration verification and CI before release.
+
+
+## Gate C implementation note ? reviewer assignment access lifecycle
+
+Reviewer manuscript access is granted only while an assignment is accepted, is within its deadline, and matches the exact manuscript version and latest review round. Declined, completed, revoked, and expired assignments cannot retrieve manuscript files. Reviewers retain their own completed report history without manuscript access. Invitation tokens are one-time and cleared after response; expired invitations are transitioned to `expired`. Admins/editors can revoke outstanding assigned/accepted assignments with a required reason and an audit event. Reviewer-role data queries are scoped to the current reviewer. The additive enum migration is local only and must not be applied until migration/backup review and authenticated browser verification are complete.

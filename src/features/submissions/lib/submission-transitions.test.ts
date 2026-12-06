@@ -25,9 +25,12 @@ test("submission status transition rules", async (t) => {
         assert.equal(canTransitionSubmission("submitted", "paymentPending"), false);
     });
 
-    await t.test("allows post-acceptance progression and payment pending", () => {
-        assert.equal(canTransitionSubmission("accepted", "paymentPending"), true);
+    await t.test("editorial acceptance progresses directly to publication", () => {
         assert.equal(canTransitionSubmission("accepted", "published"), true);
+        assert.equal(canTransitionSubmission("accepted", "paymentPending"), false);
+    });
+
+    await t.test("legacy paymentPending records can still progress to publication", () => {
         assert.equal(canTransitionSubmission("paymentPending", "published"), true);
     });
 

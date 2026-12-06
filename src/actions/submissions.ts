@@ -12,7 +12,6 @@ import {
     payments,
     reviews,
     reviewAssignments,
-    journalSettings,
     publications,
 } from "@/db/schema";
 import { rebrandPublishedPaperWithDoi } from "@/lib/publication-branding";
@@ -43,6 +42,7 @@ import {
     findSubmissionById,
     listSubmissions,
 } from "@/features/submissions/server/submission.repository";
+import { canReviewerAccessAssignment } from "@/lib/payment-policy";
 import {
     corrigendumSchema,
     editorialDecisionSchema,
@@ -55,6 +55,21 @@ import {
  * Fetch a unified submission object with all related data joined.
  * Resolves the structural mismatches between the legacy "flat" schema and the new normalized schema.
  */
+function stripFinanceDataForEditorialRoles(data: SubmissionUI): SubmissionUI {
+    return {
+        ...data,
+        payment: null,
+        allFiles: data.allFiles.filter((file) => file.fileType !== "paymentProof"),
+        latestVersion: data.latestVersion
+            ? { ...data.latestVersion, files: data.latestVersion.files.filter((file) => file.fileType !== "paymentProof") }
+            : data.latestVersion,
+        versions: data.versions.map((version) => ({
+            ...version,
+            files: version.files.filter((file) => file.fileType !== "paymentProof"),
+        })),
+    };
+}
+
 export async function getSubmissionById(id: number): Promise<ActionResponse<SubmissionUI>> {
     try {
         const session = await getServerSession();
@@ -68,13 +83,18 @@ export async function getSubmissionById(id: number): Promise<ActionResponse<Subm
             return { success: false, error: "Unauthorized access" };
         }
         if (session.user.role === 'reviewer') {
-            const isAssigned = data.reviewAssignments.some(ra => ra.reviewerId === session.user.id);
+            const isAssigned = data.reviewAssignments.some(ra =>
+                ra.reviewerId === session.user.id && ra.versionId === data.latestVersion?.id && canReviewerAccessAssignment(ra.status, ra.deadline)
+            );
             if (!isAssigned) {
                 return { success: false, error: "Unauthorized access: You are not assigned to this manuscript." };
             }
         }
 
-        return { success: true, data };
+        const responseData = ["editor", "reviewer"].includes(session.user.role)
+            ? stripFinanceDataForEditorialRoles(data)
+            : data;
+        return { success: true, data: responseData };
     } catch (error) {
         console.error("Get Submission Detail Error:", error);
         return serverError(error, "fetch submission");
@@ -91,7 +111,13 @@ export async function getAllSubmissions(filters?: { status?: string, q?: string 
             return { success: false, error: "Unauthorized" };
         }
 
-        return { success: true, data: await listSubmissions(filters) };
+        const results = await listSubmissions(filters);
+        return {
+            success: true,
+            data: session.user.role === "editor"
+                ? results.map(stripFinanceDataForEditorialRoles)
+                : results,
+        };
     } catch (error) {
         console.error("Get All Submissions Error:", error);
         return serverError(error, "fetch submissions");
@@ -119,48 +145,30 @@ export async function decideSubmission(id: number, decision: EditorialDecision):
         if (!subRes.data) return { success: false, error: "Submission not found" };
         const submission = subRes.data;
 
-        const [journalRow] = await db.select({ apcInr: journalSettings.apcInr })
-            .from(journalSettings)
-            .where(eq(journalSettings.id, 1))
-            .limit(1);
-        const apcAmount = journalRow?.apcInr || '0';
-        const apcCurrency = 'INR';
-
-        const isFree = parseFloat(apcAmount) === 0;
-
         await db.transaction(async (tx) => {
-            const status = decision === 'accepted' ? (isFree ? 'accepted' : 'paymentPending') : 'rejected';
             await tx.update(submissions)
-                .set({ status, decisionAt: new Date() })
+                .set({
+                    status: decision === 'accepted' ? 'accepted' : 'rejected',
+                    finalDecision: decision === 'accepted' ? 'accept' : 'reject',
+                    decisionAt: new Date(),
+                    decisionBy: session.user.id,
+                })
                 .where(eq(submissions.id, id));
-
-            if (decision === 'accepted' && !isFree) {
-                await tx.insert(payments).values({
-                    submissionId: id,
-                    amount: Number(apcAmount).toFixed(2),
-                    currency: apcCurrency,
-                    status: 'pending'
-                }).onDuplicateKeyUpdate({ set: { status: 'pending' } });
-            }
         });
 
         // Email is fire-and-forget — SMTP failure should not rollback the decision
         const template = decision === 'accepted'
-            ? await emailTemplates.manuscriptAcceptance(submission.authorName, submission.title, submission.paperId, isFree, submission.authorEmail)
+            ? await emailTemplates.manuscriptAcceptance(submission.authorName, submission.title, submission.paperId)
             : await emailTemplates.manuscriptRejection(submission.authorName, submission.title, submission.paperId, "Does not meet editorial criteria.");
 
         sendEmail({ to: submission.authorEmail, subject: template.subject, html: template.html })
             .catch(e => console.error("Decision email failed:", e));
 
         // Trigger in-app notification for the corresponding author
-        const notifType = decision === 'accepted' 
-            ? (isFree ? 'paper_accepted' : 'payment_pending') 
-            : 'paper_rejected';
+        const notifType = decision === 'accepted' ? 'paper_accepted' : 'paper_rejected';
 
         const notifMessage = decision === 'accepted'
-            ? (isFree 
-                ? `Congratulations! Your manuscript ${submission.paperId} has been accepted for publication.` 
-                : `Your manuscript ${submission.paperId} has been accepted. Processing charge payment is pending.`)
+            ? `Congratulations! Your manuscript ${submission.paperId} has been accepted for publication.`
             : `Your manuscript ${submission.paperId} has been rejected after editorial review.`;
 
         await createNotification({
@@ -180,8 +188,6 @@ export async function decideSubmission(id: number, decision: EditorialDecision):
             description: `Editorial decision: ${decision === 'accepted' ? 'Accepted for publication' : 'Rejected'}.`,
             metadata: {
                 decision,
-                isFree,
-                apcAmount: decision === 'accepted' ? apcAmount : undefined,
             }
         });
 

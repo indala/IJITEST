@@ -150,14 +150,14 @@ export const ReviewItemCard = React.memo(({
                                     </a>
                                 </Button>
                             )}
-                            {item.feedbackFilePath && (
+                            {item.feedbackFilePath && isInternalStaff && (
                                 <Button asChild variant="outline" className="w-full h-9 gap-2 font-semibold rounded-lg border-emerald-600 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 transition-all cursor-pointer">
                                     <a href={item.feedbackFilePath} className="flex items-center justify-center w-full" download>
                                         <FileText className="w-4 h-4" /> View Feedback
                                     </a>
                                 </Button>
                             )}
-                            {isReviewer && (
+                            {isReviewer && item.status === 'accepted' && (
                                 <Button asChild variant="outline" className="flex-1 h-9 gap-2 font-semibold rounded-lg border-primary/10 text-primary transition-all shadow-sm cursor-pointer">
                                     <Link href={`/reviewer/submissions/${item.submissionId}`}>
                                         <Eye className="w-3.5 h-3.5 mr-1" /> View
@@ -166,7 +166,7 @@ export const ReviewItemCard = React.memo(({
                             )}
                         </div>
 
-                        {item.status !== 'completed' && isReviewer && (
+                        {item.status === 'accepted' && isReviewer && (
                             <Dialog onOpenChange={(open) => !open && setFeedbackFile(null)}>
                                 <DialogTrigger asChild>
                                     <Button className="w-full h-9 gap-2 font-semibold rounded-lg bg-primary text-white transition-all cursor-pointer">

@@ -87,6 +87,7 @@ export default async function AuthorPaymentsPage() {
                 <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
                     {rows.map((item) => {
                         const isSettled = ["paid", "verified", "waived"].includes(item.status);
+                        const canDownloadReceipt = ["paid", "verified"].includes(item.status);
                         return (
                             <Card key={item.paymentId} className="border-border/70 bg-card rounded-xl shadow-2xs">
                                 <CardContent className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -117,9 +118,11 @@ export default async function AuthorPaymentsPage() {
                                                 ) : (
                                                     <Clock className="w-3.5 h-3.5 text-amber-600" />
                                                 )}
-                                                {item.paidAt
-                                                    ? `Paid ${new Date(item.paidAt).toLocaleDateString()}`
-                                                    : `Initialized ${item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ""}`}
+                                                {item.status === "waived"
+                                                    ? "APC waived"
+                                                    : item.paidAt
+                                                        ? `Paid ${new Date(item.paidAt).toLocaleDateString()}`
+                                                        : `Initialized ${item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ""}`}
                                             </span>
                                             {item.transactionId && (
                                                 <span className="flex items-center gap-1 font-mono text-meta">
@@ -138,7 +141,7 @@ export default async function AuthorPaymentsPage() {
                                                 </Link>
                                             </Button>
                                         )}
-                                        {isSettled && (
+                                        {canDownloadReceipt && (
                                             <Button asChild variant="outline" size="sm" className="h-8 px-3 rounded-lg">
                                                 <a href={`/api/payments/invoice/${item.paymentId}`} download target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
                                                     <Download className="w-3.5 h-3.5" /> Invoice PDF

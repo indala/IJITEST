@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { payments, submissions, userProfiles, users, submissionVersions } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { generateInvoicePdf } from "@/lib/invoice-generator";
+import { canAccessOwnPayment, canIssuePaymentReceipt, canManageFinance } from "@/lib/payment-policy";
 
 export async function GET(
     _req: NextRequest,
@@ -39,13 +40,15 @@ export async function GET(
             return new NextResponse("Invoice record not found", { status: 404 });
         }
 
-        const isAuthorized =
-            session.user.role === "admin" ||
-            session.user.role === "editor" ||
-            session.user.id === row.submission.correspondingAuthorId;
+        const isAuthorized = canManageFinance(session.user.role) ||
+            canAccessOwnPayment(session.user.role, session.user.id, row.submission.correspondingAuthorId);
 
         if (!isAuthorized) {
             return new NextResponse("Unauthorized access to this invoice", { status: 403 });
+        }
+
+        if (!canIssuePaymentReceipt(row.payment.status)) {
+            return new NextResponse("A receipt is available only for a received payment.", { status: 409 });
         }
 
         const versionRows = await db

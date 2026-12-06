@@ -19,7 +19,6 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }
     revisionRequested: { label: 'Revision Required', color: 'text-orange-600', bg: 'bg-orange-500/10' },
     accepted: { label: 'Accepted', color: 'text-emerald-600', bg: 'bg-emerald-500/10' },
     rejected: { label: 'Not Accepted', color: 'text-rose-600', bg: 'bg-rose-500/10' },
-    paymentPending: { label: 'Payment Pending', color: 'text-purple-600', bg: 'bg-purple-500/10' },
     published: { label: 'Published', color: 'text-emerald-700', bg: 'bg-emerald-500/15' },
 };
 

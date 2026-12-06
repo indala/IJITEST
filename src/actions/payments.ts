@@ -12,7 +12,6 @@ import { type PaymentRow, type UnpaidPaperRow, type PaymentStatus } from "@/db/t
 import { type ActionResponse, serverError, actionSuccess } from "@/lib/action-response";
 import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
-import { generateInvoicePdf } from "@/lib/invoice-generator";
 import { sendEmailWithRetry, emailTemplates } from "@/lib/mail";
 import { generatePaymentToken, registerPaymentToken, verifyPaymentToken } from "@/lib/payment-token";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -23,7 +22,8 @@ import {
     normalizePaperId,
     normalizeTrackingEmail,
 } from "@/lib/tracking-verification";
-import { canManuallySettlePayment, canTransitionPaymentStatus } from "@/lib/payment-policy";
+import { canAccessOwnPayment, canManageFinance, canManuallySettlePayment, canTransitionPaymentStatus, isApcEligibleSubmissionStatus } from "@/lib/payment-policy";
+import { sendPaymentReceiptEmail } from "@/lib/payment-receipt";
 import {
     listAcceptedUnpaidPapers,
     listPayments,
@@ -33,7 +33,7 @@ import {
 
 export async function getPayments(): Promise<ActionResponse<PaymentRow[]>> {
     try {
-        const session = await getAuthorizedSession(["admin", "editor"]);
+        const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
@@ -49,7 +49,7 @@ export async function getPayments(): Promise<ActionResponse<PaymentRow[]>> {
 
 export async function updatePaymentStatus(paymentId: number, status: PaymentStatus, transactionId?: string): Promise<ActionResponse> {
     try {
-        const session = await getAuthorizedSession(["admin", "editor"]);
+        const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
@@ -111,23 +111,15 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
                 }),
             });
 
-            if (status === "verified") {
-                const [submission] = await tx.select({
-                    status: submissions.status,
-                    correspondingAuthorId: submissions.correspondingAuthorId,
-                })
-                    .from(submissions)
-                    .where(eq(submissions.id, payment.submissionId))
-                    .limit(1);
+            const [submission] = await tx.select({
+                correspondingAuthorId: submissions.correspondingAuthorId,
+            })
+                .from(submissions)
+                .where(eq(submissions.id, payment.submissionId))
+                .limit(1);
 
-                if (submission) {
-                    authorId = submission.correspondingAuthorId;
-                    if (!["published", "retracted", "rejected"].includes(submission.status)) {
-                        await tx.update(submissions)
-                            .set({ status: "accepted" })
-                            .where(eq(submissions.id, payment.submissionId));
-                    }
-                }
+            if (submission) {
+                authorId = submission.correspondingAuthorId;
             }
 
             return null;
@@ -137,9 +129,11 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
             return { success: false, error: transitionError };
         }
 
-        if (authorId && status === "verified") {
+        if (authorId) {
             await invalidateAuthorActionsCount(authorId);
+        }
 
+        if (authorId && status === "verified") {
             const [payInfo] = await db.select({
                 paperId: submissions.paperId,
                 submissionId: payments.submissionId,
@@ -155,12 +149,12 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
                     createdByUserId: session.user.id,
                     type: "payment_verified",
                     priority: "high",
-                    message: "Payment verified for manuscript " + payInfo.paperId + ". Your paper has been cleared for publication.",
+                    message: "Payment verified for manuscript " + payInfo.paperId + ". Financial clearance is recorded; publication remains subject to editorial and production authorization.",
                     actionLink: "/author/submissions/" + payInfo.submissionId,
                     metadata: { submissionId: payInfo.submissionId, paperId: payInfo.paperId },
                 });
 
-                sendReceiptEmail(paymentId).catch((err) =>
+                sendPaymentReceiptEmail(paymentId).catch((err) =>
                     console.error("Automatic invoice receipt email failed:", err)
                 );
             }
@@ -186,38 +180,57 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
 
 export async function initializePayment(submissionId: number, amount: number, currency: string = 'INR'): Promise<ActionResponse<{ isResend: boolean; message: string; paymentUrl?: string }>> {
     try {
-        const session = await getAuthorizedSession(["admin", "editor"]);
+        const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
 
-        const [existing] = await db.select({ id: payments.id, amount: payments.amount, currency: payments.currency, status: payments.status })
-            .from(payments)
-            .where(eq(payments.submissionId, submissionId))
-            .limit(1);
+        const invoiceSetup = await db.transaction(async (tx) => {
+            const [submission] = await tx.select({ status: submissions.status })
+                .from(submissions)
+                .where(eq(submissions.id, submissionId))
+                .for("update")
+                .limit(1);
 
-        if (existing && ["paid", "verified", "waived"].includes(existing.status)) {
-            return { success: false, error: "This APC payment is already settled or waived and cannot be reinitialized." };
-        }
+            if (!submission || !isApcEligibleSubmissionStatus(submission.status)) {
+                return { error: "An APC invoice can only be issued after formal editorial acceptance." } as const;
+            }
 
-        const isResend = Boolean(existing);
+            const [existing] = await tx.select({ id: payments.id, amount: payments.amount, currency: payments.currency, status: payments.status })
+                .from(payments)
+                .where(eq(payments.submissionId, submissionId))
+                .for("update")
+                .limit(1);
 
-        if (existing) {
-            await db.update(payments)
-                .set({
+            if (existing && ["paid", "verified", "waived"].includes(existing.status)) {
+                return { error: "This APC payment is already settled or waived and cannot be reinitialized." } as const;
+            }
+
+            if (existing) {
+                await tx.update(payments)
+                    .set({
+                        amount: amount.toString(),
+                        currency,
+                        status: 'pending'
+                    })
+                    .where(eq(payments.id, existing.id));
+            } else {
+                await tx.insert(payments).values({
+                    submissionId,
                     amount: amount.toString(),
                     currency,
                     status: 'pending'
-                })
-                .where(eq(payments.id, existing.id));
-        } else {
-            await db.insert(payments).values({
-                submissionId,
-                amount: amount.toString(),
-                currency,
-                status: 'pending'
-            });
+                });
+            }
+
+            return { isResend: Boolean(existing) } as const;
+        });
+
+        if ("error" in invoiceSetup) {
+            return { success: false, error: invoiceSetup.error };
         }
+
+        const { isResend } = invoiceSetup;
 
         // Fetch submission details with author email and latest title
         const [sub] = await db
@@ -270,11 +283,6 @@ export async function initializePayment(submissionId: number, amount: number, cu
             await invalidateAuthorActionsCount(sub.correspondingAuthorId);
         }
 
-        // Also ensure submission status reflects paymentPending
-        await db.update(submissions)
-            .set({ status: 'paymentPending' })
-            .where(eq(submissions.id, submissionId));
-
         updateTag(CACHE_TAGS.SUBMISSION(submissionId));
         updateTag(CACHE_TAGS.SUBMISSIONS);
         revalidatePath('/admin/payments');
@@ -294,7 +302,7 @@ export async function initializePayment(submissionId: number, amount: number, cu
 
 export async function resendPaymentRequest(paymentId: number): Promise<ActionResponse<{ message: string; paymentUrl: string }>> {
     try {
-        const session = await getAuthorizedSession(["admin", "editor"]);
+        const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
@@ -370,7 +378,7 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
 
 export async function getPaymentSecureLink(paperId: string, _authorEmail: string): Promise<ActionResponse<{ paymentUrl: string }>> {
     try {
-        const session = await getAuthorizedSession(["admin", "editor"]);
+        const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
@@ -387,7 +395,7 @@ export async function getPaymentSecureLink(paperId: string, _authorEmail: string
 export async function getAcceptedUnpaidPapers(): Promise<ActionResponse<UnpaidPaperRow[]>> {
     try {
         const session = await getServerSession();
-        if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
+        if (!session?.user || !canManageFinance(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
 
@@ -415,9 +423,13 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
             })
                 .from(submissions)
                 .where(eq(submissions.id, submissionId))
+                .for("update")
                 .limit(1);
 
             if (!sub) return "Submission not found.";
+            if (!isApcEligibleSubmissionStatus(sub.currentStatus)) {
+                return "An APC waiver can only be granted after formal editorial acceptance.";
+            }
             authorId = sub.correspondingAuthorId;
 
             const [existingPayment] = await tx.select({
@@ -442,7 +454,7 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
             if (existingPayment) {
                 paymentId = existingPayment.id;
                 await tx.update(payments)
-                    .set({ status: "waived", provider: "waiver", transactionId: null, paidAt: new Date() })
+                    .set({ status: "waived", provider: "waiver", transactionId: null, paidAt: null })
                     .where(eq(payments.id, existingPayment.id));
             } else {
                 const [inserted] = await tx.insert(payments).values({
@@ -451,7 +463,7 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
                     currency: "INR",
                     status: "waived",
                     provider: "waiver",
-                    paidAt: new Date(),
+                    paidAt: null,
                 });
                 paymentId = inserted.insertId;
             }
@@ -469,12 +481,6 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
                 }),
             });
 
-            if (!["published", "retracted", "rejected"].includes(sub.currentStatus)) {
-                await tx.update(submissions)
-                    .set({ status: "accepted" })
-                    .where(eq(submissions.id, submissionId));
-            }
-
             return null;
         });
 
@@ -491,9 +497,9 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
                 await createNotification({
                     userId: authorId,
                     createdByUserId: session.user.id,
-                    type: "payment_verified",
+                    type: "payment_waived",
                     priority: "high",
-                    message: "APC payment waived for manuscript " + sub.paperId + ".",
+                    message: `APC payment waived for manuscript ${sub.paperId}.`,
                     actionLink: "/author/submissions/" + submissionId,
                     metadata: { submissionId, paperId: sub.paperId },
                 });
@@ -515,96 +521,20 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
 export async function sendReceiptEmail(paymentId: number): Promise<ActionResponse> {
     try {
         const session = await getServerSession();
-        if (!session?.user) {
-            return { success: false, error: "Unauthorized" };
-        }
+        if (!session?.user) return { success: false, error: "Unauthorized" };
 
-        // Fetch payment + submission + author data (same joins as the old API route)
-        const rows = await db.select({
-            payment: payments,
-            submission: submissions,
-            authorProfile: userProfiles,
-            authorUser: users,
-        })
-        .from(payments)
-        .innerJoin(submissions, eq(payments.submissionId, submissions.id))
-        .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-        .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
-        .where(eq(payments.id, paymentId))
-        .limit(1);
-
-        const row = rows[0];
-        if (!row?.payment) {
-            return { success: false, error: "Invoice not found" };
-        }
-
-        // Authorization: must be admin, editor, or the corresponding author
-        const isAuthorized =
-            session.user.role === "admin" ||
-            session.user.role === "editor" ||
-            session.user.id === row.submission.correspondingAuthorId;
-
-        if (!isAuthorized) {
-            return { success: false, error: "Unauthorized to access this receipt" };
-        }
-
-        // Only send for paid/verified/waived payments
-        if (!["paid", "verified", "waived"].includes(row.payment.status)) {
-            return { success: false, error: "Receipt is only available for completed payments" };
-        }
-
-        // Fetch the latest version title
-        const versionRows = await db
-            .select({ title: submissionVersions.title })
-            .from(submissionVersions)
-            .where(eq(submissionVersions.submissionId, row.submission.id))
-            .orderBy(desc(submissionVersions.versionNumber))
+        const [owner] = await db.select({ correspondingAuthorId: submissions.correspondingAuthorId })
+            .from(payments)
+            .innerJoin(submissions, eq(payments.submissionId, submissions.id))
+            .where(eq(payments.id, paymentId))
             .limit(1);
+        if (!owner) return { success: false, error: "Invoice not found" };
 
-        const paperTitle = versionRows[0]?.title || "Research Manuscript";
-        const invoiceNumber =
-            row.payment.invoiceNumber ||
-            `INV-${new Date(row.payment.paidAt || row.payment.createdAt || new Date()).getFullYear()}-${String(row.payment.id).padStart(4, "0")}`;
+        const isAuthorized = canManageFinance(session.user.role) ||
+            canAccessOwnPayment(session.user.role, session.user.id, owner.correspondingAuthorId);
+        if (!isAuthorized) return { success: false, error: "Unauthorized to access this receipt" };
 
-        // Generate the PDF
-        const pdfBytes = await generateInvoicePdf({
-            invoiceNumber,
-            date: row.payment.paidAt || row.payment.createdAt || new Date(),
-            paperId: row.submission.paperId,
-            paperTitle,
-            authorName: row.authorProfile?.fullName || row.authorUser.email,
-            authorEmail: row.authorUser.email,
-            authorInstitution: row.authorProfile?.institute || undefined,
-            amount: row.payment.amount,
-            currency: row.payment.currency || "INR",
-            transactionId: row.payment.transactionId,
-            paymentMethod: row.payment.provider
-                ? `${row.payment.provider} Gateway`
-                : "Razorpay Secure Gateway",
-        });
-
-        // Email the PDF to the author
-        await sendEmailWithRetry(
-            {
-                to: row.authorUser.email,
-                subject: `Tax Invoice & APC Receipt — ${row.submission.paperId}`,
-                html: `<p>Dear ${row.authorProfile?.fullName || "Author"},</p>
-<p>Please find attached your official Tax Invoice and Article Processing Charge (APC) receipt for manuscript <strong>${row.submission.paperId}</strong>.</p>
-<p>Invoice No: <strong>${invoiceNumber}</strong></p>
-<p>If you have any questions, please contact us at <a href="mailto:support@ijitest.org">support@ijitest.org</a>.</p>
-<p>Best regards,<br/>IJITEST Editorial Office</p>`,
-                attachments: [
-                    {
-                        filename: `APC_Receipt_${row.submission.paperId}.pdf`,
-                        content: Buffer.from(pdfBytes),
-                        contentType: "application/pdf",
-                    },
-                ],
-            },
-            `receipt-email-payment-${paymentId}`
-        );
-
-        return actionSuccess(undefined, "Receipt emailed successfully");
+        return sendPaymentReceiptEmail(paymentId);
     } catch (error) {
         return serverError(error, "send receipt email");
     }
@@ -649,7 +579,7 @@ export async function requestPaymentAccessVerification(
         if (
             sub &&
             normalizeTrackingEmail(sub.authorEmail) === cleanEmail &&
-            ["accepted", "paymentPending", "published"].includes(sub.status)
+            ["accepted", "published"].includes(sub.status)
         ) {
             const { code } = await issueTrackingVerification(sub.paperId, cleanEmail, "payment");
             try {
@@ -730,7 +660,7 @@ export async function verifyPaymentAccess(
             return { success: false, error: "Unable to verify payment portal credentials." };
         }
 
-        if (!["accepted", "paymentPending", "published"].includes(sub.status)) {
+        if (!["accepted", "published"].includes(sub.status)) {
             return {
                 success: false,
                 error: "APC payment is only available after formal editorial acceptance.",
@@ -841,12 +771,11 @@ export async function getPaymentPageContext(
         const session = await getServerSession();
         const isSessionAuthorized = Boolean(
             session?.user &&
-                (session.user.role === "admin" ||
-                    session.user.role === "editor" ||
-                    session.user.id === sub.correspondingAuthorId),
+                (canManageFinance(session.user.role) ||
+                    canAccessOwnPayment(session.user.role, session.user.id, sub.correspondingAuthorId)),
         );
         const isTokenAuthorized = Boolean(
-            token && await verifyPaymentToken(sub.paperId, sub.authorEmail, token),
+            !session?.user && token && await verifyPaymentToken(sub.paperId, sub.authorEmail, token),
         );
 
         if (!isSessionAuthorized && !isTokenAuthorized) {

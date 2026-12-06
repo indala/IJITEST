@@ -9,14 +9,14 @@ interface SubmissionProgressProps {
 const STEPS = [
     { id: 'submitted', label: 'Submitted', icon: Send, statuses: ['submitted'] },
     { id: 'review', label: 'Peer Review', icon: Clock, statuses: ['editorAssigned', 'underReview', 'revisionRequested'] },
-    { id: 'accepted', label: 'Accepted', icon: CheckCircle2, statuses: ['accepted', 'paymentPending'] },
+    { id: 'accepted', label: 'Accepted', icon: CheckCircle2, statuses: ['accepted'] },
     { id: 'published', label: 'Published', icon: BookOpen, statuses: ['published'] },
 ]
 
 export function SubmissionProgress({ status, className }: SubmissionProgressProps) {
     const getCurrentStepIndex = () => {
         if (status === 'published') return 3
-        if (['accepted', 'paymentPending'].includes(status)) return 2
+        if (status === 'accepted') return 2
         if (['editorAssigned', 'underReview', 'revisionRequested'].includes(status)) return 1
         return 0
     }

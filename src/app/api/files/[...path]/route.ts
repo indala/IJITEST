@@ -3,14 +3,25 @@ import { getServerSession } from "@/lib/auth";
 import { db } from '@/lib/db';
 import {
     submissionFiles,
+    submissionFileBlindingChecks,
     submissionVersions, 
     submissions, 
     reviewAssignments
 } from '@/db/schema';
 import { eq, and, or, desc } from 'drizzle-orm';
 import { getStorageServiceRequestConfig } from '@/lib/storage-service-client';
-import { canReviewerAccessAssignmentStatus, canReviewerAccessSubmissionFile } from '@/lib/payment-policy';
+import {
+    canEditorAccessSubmissionFile,
+    canReviewerAccessAssignment,
+    canReviewerAccessSubmissionFile,
+    canReviewerAccessVerifiedFile,
+    canReviewerDownloadVerifiedFileSet,
+    hasReviewerBlockedFileOverlap,
+    type ReviewerDownloadIntegrityEntry,
+} from '@/lib/payment-policy';
 import path from 'path';
+import { createHash } from 'node:crypto';
+import { downloadFileFromStorage } from '@/lib/fs-utils';
 
 /**
  * Secure file serving route.
@@ -51,16 +62,16 @@ export async function GET(
         return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    // 1. Admin & Editor have full access
-    if (['admin', 'editor'].includes(session.user.role)) {
+    // 1. Administrators have full access. Editors must pass the editorial-file allowlist.
+    if (session.user.role === 'admin') {
         return serveFile(relativePath);
     }
 
     // 2. Role-specific Authorization
     try {
-        if (category === 'submissions') {
+        if (category === 'submissions' && ['editor', 'author', 'reviewer'].includes(session.user.role)) {
             const isAuthorized = await checkSubmissionAccess(session.user.id, session.user.role, relativePath);
-            if (isAuthorized) return serveFile(relativePath);
+            if (isAuthorized) return serveFile(relativePath, Buffer.isBuffer(isAuthorized) ? isAuthorized : undefined);
         } 
         
         if (category === 'reviewer-apps') {
@@ -69,7 +80,7 @@ export async function GET(
 
         if (category === 'reviews') {
             const isAuthorized = await checkReviewAccess(session.user.id, relativePath);
-            if (isAuthorized) return serveFile(relativePath);
+            if (isAuthorized) return serveFile(relativePath, Buffer.isBuffer(isAuthorized) ? isAuthorized : undefined);
         }
 
     } catch (error) {
@@ -80,7 +91,7 @@ export async function GET(
     return new NextResponse("Forbidden", { status: 403 });
 }
 
-async function serveFile(relativePath: string) {
+async function serveFile(relativePath: string, verifiedBuffer?: Buffer) {
     const cleanRelativePath = relativePath.replace(/^\/+/, '');
     const ext = path.extname(relativePath).toLowerCase();
     const mimeTypes: Record<string, string> = {
@@ -96,6 +107,21 @@ async function serveFile(relativePath: string) {
 
     const safeFilename = path.basename(relativePath).replace(/["\r\n]/g, '');
     const disposition = ext === '.svg' ? 'attachment' : 'inline';
+
+    if (verifiedBuffer) {
+        return new NextResponse(new Uint8Array(verifiedBuffer), {
+            headers: {
+                'Content-Type': mimeTypes[ext] || 'application/octet-stream',
+                'Content-Disposition': `${disposition}; filename="${safeFilename}"`,
+                'Content-Length': String(verifiedBuffer.length),
+                'Cache-Control': 'private, no-store, no-cache, must-revalidate, max-age=0',
+                'Pragma': 'no-cache',
+                'Expires': '0',
+                'X-Frame-Options': 'SAMEORIGIN',
+                'Content-Security-Policy': "frame-ancestors 'self' https://indala.vercel.app",
+            },
+        });
+    }
 
     // Attempt zero-buffer direct stream piping from storage-service
     try {
@@ -172,17 +198,20 @@ async function serveFile(relativePath: string) {
     }
 }
 
-async function checkSubmissionAccess(userId: string, role: string, fileUrl: string) {
+async function checkSubmissionAccess(userId: string, role: string, fileUrl: string): Promise<boolean | Buffer> {
     const cleanPath = fileUrl.replace(/^\/+/, '');
     const apiFileUrl = `/api/files/${cleanPath}`;
     const legacyUrl = `/uploads/${cleanPath}`;
     const directUrl = `/${cleanPath}`;
 
     const files = await db.select({
+        fileId: submissionFiles.id,
         submissionId: submissionVersions.submissionId,
         versionId: submissionVersions.id,
         authorId: submissions.correspondingAuthorId,
         fileType: submissionFiles.fileType,
+        fileUrl: submissionFiles.fileUrl,
+        fileSize: submissionFiles.fileSize,
     })
     .from(submissionFiles)
     .innerJoin(submissionVersions, eq(submissionFiles.versionId, submissionVersions.id))
@@ -194,33 +223,110 @@ async function checkSubmissionAccess(userId: string, role: string, fileUrl: stri
         eq(submissionFiles.fileUrl, cleanPath)
     ));
 
-    const fileData = role === 'reviewer'
-        ? files.find((file) => canReviewerAccessSubmissionFile(file.fileType))
-        : files[0];
+    // A path resolving to payment evidence must remain private even if duplicate file rows exist.
+    if (role === 'editor' && files.some((file) => !canEditorAccessSubmissionFile(file.fileType))) {
+        return false;
+    }
+
+    if (role === 'reviewer') {
+        if (hasReviewerBlockedFileOverlap(files)) return false;
+
+        const reviewerFiles = files.filter((file) => canReviewerAccessSubmissionFile(file.fileType));
+        if (reviewerFiles.length === 0) return false;
+
+        let verifiedFileUrl: string | null = null;
+        const integrityEntries: ReviewerDownloadIntegrityEntry[] = [];
+        for (const file of reviewerFiles) {
+            const [assignment] = await db.select({
+                status: reviewAssignments.status,
+                deadline: reviewAssignments.deadline,
+            })
+                .from(reviewAssignments)
+                .where(and(
+                    eq(reviewAssignments.submissionId, file.submissionId),
+                    eq(reviewAssignments.versionId, file.versionId),
+                    eq(reviewAssignments.reviewerId, userId),
+                ))
+                .orderBy(desc(reviewAssignments.reviewRound))
+                .limit(1);
+
+            if (!assignment || !canReviewerAccessAssignment(assignment.status, assignment.deadline)) continue;
+
+            const [check] = await db.select({
+                status: submissionFileBlindingChecks.status,
+                fileUrlSnapshot: submissionFileBlindingChecks.fileUrlSnapshot,
+                fileSizeSnapshot: submissionFileBlindingChecks.fileSizeSnapshot,
+                fileSha256: submissionFileBlindingChecks.fileSha256,
+                sourceFileId: submissionFileBlindingChecks.sourceFileId,
+            })
+                .from(submissionFileBlindingChecks)
+                .where(eq(submissionFileBlindingChecks.submissionFileId, file.fileId))
+                .limit(1);
+
+            if (!canReviewerAccessVerifiedFile(
+                file.fileType,
+                check?.status,
+                check?.fileUrlSnapshot === file.fileUrl,
+                check?.fileSizeSnapshot === file.fileSize,
+                Boolean(check?.fileSha256),
+            ) || !check) {
+                return false;
+            }
+
+            let sourceFile: ReviewerDownloadIntegrityEntry["sourceFile"] = null;
+            if (file.fileType === 'reviewerPdf') {
+                const [source] = await db.select({
+                    id: submissionFiles.id,
+                    fileUrl: submissionFiles.fileUrl,
+                    fileSize: submissionFiles.fileSize,
+                    check: {
+                        status: submissionFileBlindingChecks.status,
+                        fileUrlSnapshot: submissionFileBlindingChecks.fileUrlSnapshot,
+                        fileSizeSnapshot: submissionFileBlindingChecks.fileSizeSnapshot,
+                        fileSha256: submissionFileBlindingChecks.fileSha256,
+                    },
+                })
+                    .from(submissionFiles)
+                    .leftJoin(submissionFileBlindingChecks, eq(submissionFileBlindingChecks.submissionFileId, submissionFiles.id))
+                    .where(and(
+                        eq(submissionFiles.versionId, file.versionId),
+                        eq(submissionFiles.fileType, 'blindedManuscript'),
+                    ))
+                    .limit(1);
+                if (!source || !source.check?.status || check.sourceFileId !== source.id) return false;
+                sourceFile = source;
+            }
+
+            verifiedFileUrl = file.fileUrl;
+            integrityEntries.push({
+                fileType: file.fileType,
+                fileUrl: file.fileUrl,
+                fileSize: file.fileSize,
+                check,
+                sourceFile,
+            });
+        }
+        if (integrityEntries.length === 0 || !verifiedFileUrl) return false;
+
+        // Verify the actual stored bytes against the editorial sign-off before returning any reviewer content.
+        const verifiedBytes = await downloadFileFromStorage(verifiedFileUrl);
+        const actualHash = createHash('sha256').update(verifiedBytes).digest('hex');
+        if (!canReviewerDownloadVerifiedFileSet(integrityEntries, verifiedBytes.length, actualHash)) {
+            return false;
+        }
+        return verifiedBytes;
+    }
+
+    const fileData = files[0];
     if (!fileData) return false;
-    const { submissionId, versionId, authorId, fileType } = fileData;
+    const { authorId, fileType } = fileData;
 
     if (role === 'author') {
         return authorId === userId;
     }
 
-    if (role === 'reviewer') {
-        // Strict double-blind confidentiality:
-        // Reviewers can ONLY access anonymized blinded manuscripts or system review PDFs
-        if (!canReviewerAccessSubmissionFile(fileType)) {
-            return false;
-        }
-
-        const assignments = await db.select({ status: reviewAssignments.status })
-            .from(reviewAssignments)
-            .where(and(
-                eq(reviewAssignments.submissionId, submissionId),
-                eq(reviewAssignments.versionId, versionId),
-                eq(reviewAssignments.reviewerId, userId)
-            ))
-            .orderBy(desc(reviewAssignments.reviewRound))
-            .limit(1);
-        return assignments.some((assignment) => canReviewerAccessAssignmentStatus(assignment.status));
+    if (role === 'editor') {
+        return canEditorAccessSubmissionFile(fileType);
     }
 
     return false;

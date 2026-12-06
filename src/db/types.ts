@@ -4,6 +4,7 @@ import {
     submissions,
     submissionVersions,
     submissionFiles,
+    submissionFileBlindingChecks,
     submissionAuthors,
     reviewAssignments,
     reviews,
@@ -30,6 +31,7 @@ import {
     SUBMISSION_EVENT_TYPES,
     type SubmissionEventType,
     type SubmissionEventMetadata,
+    type BlindingChecklist,
 } from "./schema";
 export { CREDIT_ROLES, type CreditRole } from "@/lib/credit-roles";
 import { type InferSelectModel, type InferInsertModel } from "drizzle-orm";
@@ -50,6 +52,8 @@ export type ApplicationType = InferSelectModel<typeof applications>['type'];
 export type ContactStatus = InferSelectModel<typeof contactMessages>['status'];
 export type VolumeIssueStatus = InferSelectModel<typeof volumesIssues>['status'];
 export type FileType = InferSelectModel<typeof submissionFiles>['fileType'];
+export type SubmissionFileBlindingCheck = InferSelectModel<typeof submissionFileBlindingChecks>;
+export type { BlindingChecklist };
 export type FinalDecision = InferSelectModel<typeof submissions>['finalDecision'];
 export type GalleyStatus = InferSelectModel<typeof submissions>['galleyStatus'];
 export type NotificationType = InferSelectModel<typeof notifications>['type'];
@@ -203,6 +207,7 @@ export type AuthorDashboardSubmission = Pick<Submission, 'id' | 'paperId' | 'sta
     title: Pick<Version, 'title'>['title'] | null;
     paymentStatus: PaymentStatus | null;
     paymentAmount: Pick<Payment, 'amount'>['amount'] | null;
+    apcAmount: Pick<JournalSettingRow, 'apcInr'>['apcInr'] | null;
     finalPdfUrl: Pick<Publication, 'finalPdfUrl'>['finalPdfUrl'] | null;
     volumeNumber: Pick<Issue, 'volumeNumber'>['volumeNumber'] | null;
     issueNumber: Pick<Issue, 'issueNumber'>['issueNumber'] | null;
@@ -314,7 +319,7 @@ export type ReviewerPerformanceMetrics = {
     averageTurnaroundDays: number | null;
 };
 
-export type ActiveReview = Pick<ReviewAssignment, 'id' | 'status' | 'assignedAt' | 'deadline' | 'reviewRound' | 'submissionId'> &
+export type ActiveReview = Pick<ReviewAssignment, 'id' | 'status' | 'assignedAt' | 'deadline' | 'invitationTokenExpiresAt' | 'reviewRound' | 'submissionId'> &
     Pick<Review, 'decision' | 'commentsToAuthor' | 'submittedAt'> & {
         reviewId?: number | null | undefined;
         editorRating?: number | null | undefined;

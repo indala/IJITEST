@@ -39,7 +39,7 @@ export default async function AuthorSubmissionDetailsPage({ params }: { params: 
     }
 
     const copyrightFile = sub.files.find((file: SubmissionFile) => file.fileType === 'copyrightForm');
-    const isAcceptedOrPublished = ['accepted', 'paymentPending', 'published'].includes(sub.status);
+    const isAcceptedOrPublished = ['accepted', 'published'].includes(sub.status);
 
     const getStatusColor = (status: string) => {
         switch (status) {

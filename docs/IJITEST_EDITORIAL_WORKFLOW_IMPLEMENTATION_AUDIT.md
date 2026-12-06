@@ -252,3 +252,91 @@ Current assignments are all in review round 1: 11 assigned, 1 accepted, 19 compl
 ### Query safety and scope
 
 Only aggregate and narrowly scoped metadata queries were executed. No author names, email addresses, manuscript content, transaction reference values, file URLs, secrets or payment-provider credentials were retrieved. No data was modified.
+
+
+## Gate A implementation progress — 2026-12-06
+
+The local code now separates the editorial and financial lifecycles. The initial audit findings F-01, F-02, F-06, and F-13 have received a first implementation correction:
+
+- Payment verification, PayPal settlement, Razorpay settlement, and waiver no longer write `submissions.status`.
+- Waiver and invoice initialization require accepted/published status.
+- Editorial acceptance writes `accepted` independently of APC and persists `finalDecision`, `decisionAt`, and `decisionBy`.
+- Camera-ready upload/payment evidence no longer writes `paymentPending`.
+- Payment request/settlement state is read from `payments.status`; author action counts now query pending/failed payment rows.
+- Waiver no longer writes `paid_at`; existing historical waived records were not modified.
+- `paymentPending` remains only as a deprecated schema enum/legacy transition compatibility value and in tests. There are no current production rows.
+
+**Validation:** 92 tests, TypeScript, and ESLint pass. Local build remains blocked by missing `DB_HOST` in this workstation's environment (the preceding build attempt compiled successfully, then failed during page-data collection). No production writes or deployment.
+
+**Still open:** authenticated integration/browser verification; Gate B admin-only finance authorization; Gate C reviewer access lifecycle; Gate D blinding verification; Gate E reviewer continuity; Gate F full end-to-end role matrix. Gate A changes are local and uncommitted.
+
+
+### Gate A follow-up hardening
+
+- Invoice creation now locks the submission and payment rows within one transaction before checking acceptance and writing the invoice/payment record.
+- Waiver locks the submission row before acceptance validation.
+- Author dashboard pay action now checks the configured APC amount, avoiding a Pay Fee button for a zero-APC configuration.
+- Current validation remains 92 tests, TypeScript, and ESLint passing. A post-change local build attempt timed out at the terminal tool's 120-second response limit; it did not produce a build result.
+
+
+## Gate B ? Finance authorization and confidentiality (2026-12-06)
+
+**Local implementation status:** implemented, not committed/pushed; authenticated browser/integration tests remain outstanding.
+
+- Finance read/write actions now require `admin`: payment listing, manual status transitions, invoice creation/resend, secure payment-link generation, accepted-unpaid list, and pending PayPal verification. Waivers were already admin-only and remain so.
+- Receipt access is limited to the administrator or corresponding author. Provider callbacks use a separate server-only receipt dispatcher. Tax receipts are only generated for `paid`/`verified` records, never `waived` records.
+- Razorpay/PayPal checkout and payment-page context allow admin or corresponding author; an authenticated editor/reviewer cannot bypass role checks by supplying a payment token. Anonymous registered-author token access remains available.
+- Editor/reviewer submission-detail responses strip the payment relation and payment-proof file metadata. Editor-facing submission lists receive the same sanitized projection.
+- Private file proxy no longer gives editors blanket private-file access. Editors retain editorial file access except `paymentProof`; admins retain full access; reviewers retain their separate blinded-file allowlist.
+- Editor UI shows the editorial decision only; APC state/amounts and waiver actions are admin-only.
+- Tests added for finance-role policy, corresponding-author payment access, editor file access, and receipt eligibility.
+
+**Validation:** 96 unit tests passed; TypeScript passed. ESLint and diff-check passed before the final receipt-helper extraction and must be rerun. No production DB writes, migrations, or deployment.
+
+**Open:** authenticated browser role matrix; inspect all editor-facing action/repository payloads for finance fields; verify author OTP/token and provider flows; run build and CI.
+
+
+### Gate B follow-up findings and corrections
+
+- The editor dashboard directly queried `payments.status = pending` and displayed a payment KPI. It now displays an editorial acceptance KPI and no longer reads the payments table.
+- The invoice PDF API previously allowed editors and any session matching the corresponding-author ID. It now allows only administrators or the corresponding author with the `author` role.
+- Invoice PDF generation is restricted to `paid`/`verified`; waived records are not cash receipts. The author payment UI no longer offers an invoice PDF for a waiver and labels the state as waived.
+- Receipt dispatch was extracted to server-only `src/lib/payment-receipt.ts`, allowing trusted provider callbacks to send receipts without relying on an end-user session. The user-facing receipt action enforces admin/corresponding-author authorization.
+- The final local validation after these corrections is 96/96 tests, TypeScript pass, ESLint pass (`--max-warnings=0`), and `git diff --check` pass. A full build was not run because `DB_HOST` is not present in this workstation environment; the previous build attempt failed during page-data collection for that missing configuration.
+
+
+## Gate C ? Reviewer assignment access lifecycle (2026-12-06)
+
+**Local implementation status:** implemented locally; not committed/pushed; migration not applied.
+
+- Reviewer file access now requires assignment status `accepted` and an active deadline in `Asia/Kolkata`. `completed`, `declined`, `revoked`, `expired`, and `assigned` states are denied.
+- File access is checked against the exact submission version and latest review round. Reviewer detail access requires an accepted, unexpired assignment on the latest version.
+- Completed reviews remain in the reviewer's history without a manuscript path; the reviewer detail route and file proxy deny manuscript access after completion.
+- Invitation response now requires current status `assigned`, clears the one-time token after response, and cannot be replayed to switch accept/decline. Expired invitation tokens/deadlines transition to `expired` and clear the token.
+- Review submission requires an accepted, unexpired assignment and performs a preflight ownership/state check before uploading feedback, followed by a transaction-level recheck.
+- Added admin/editor revocation action with row lock, mandatory reason, token invalidation, and `reviewer_revoked` audit event.
+- Added `revoked` and `expired` enum values in schema and additive `drizzle/0014_review_assignment_lifecycle.sql`; journal entry added. Migration is local only, not applied.
+- Reviewer `getActiveReviews` cannot list other reviewers' assignments when the caller omits a reviewer ID. Reviewer metrics are self-scoped; admin/editor retains full metrics.
+- Reviewer queue/counts exclude expired invitations and overdue accepted assignments. Declined/revoked/expired assignments do not consume the six-active-reviewer cap.
+
+**Validation:** 96/96 tests, TypeScript, ESLint (`--max-warnings=0`), and diff check pass. Full build not run because workstation `DB_HOST` is missing. No production DB writes/deployment.
+
+**Open:** authenticated browser lifecycle matrix, provider/browser file-access tests, and review migration against a verified restorable backup before release.
+
+
+## Gate D — Per-file blinding verification (2026-12-06)
+
+**Local implementation status:** implemented locally; not committed/pushed; migration `0015_submission_file_blinding_checks.sql` not applied.
+
+- Added `submission_file_blinding_checks` with per-file checklist, `verified`/`rejected` status, URL/size snapshots, SHA-256 content hash, and `source_file_id` binding for `reviewerPdf`.
+- `assignReviewer` and `replaceReviewerAssignment` block assignment until `blindedManuscript`, `reviewerPdf`, and all `supplementary` files for the version are verified.
+- Private file route verifies stored bytes against the editorial SHA-256 sign-off, blocks path overlaps with non-reviewer/private files, and requires the `blindedManuscript` source of a `reviewerPdf` to remain `verified`.
+
+## Gate E — Reviewer continuity and controlled replacement (2026-12-06)
+
+**Local implementation status:** implemented locally; not committed/pushed; no new migration required.
+
+- `resubmitPaper` identifies eligible previous-round reviewers (`completed` / `accepted`), skips `assigned` (pending), `declined`, `revoked`, `expired`, and duplicates, and prepares round-scoped `review_assignments` without an `invitationToken`.
+- Invitations (tokens, deadlines, emails, and in-app notifications) are dispatched once-only by `verifySubmissionFileBlinding` after the new revision version passes Gate D verification, with safe email retry (`retryPendingRevisionInvitations`) when `lastReminderSentAt` is null.
+- Added `replaceReviewerAssignment` (admin/editor only) requiring a 5–500 character reason, row-locked concurrency checks, Gate D verification, COI/duplicate checks, preservation of outgoing assignment/review history, and `reviewer_replaced` audit logging hidden from authors.
+- **Open:** Gate F authenticated browser/role-matrix end-to-end verification.

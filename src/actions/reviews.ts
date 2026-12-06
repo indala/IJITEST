@@ -14,19 +14,27 @@ import {
     submissions,
     submissionVersions,
     submissionFiles,
+    submissionFileBlindingChecks,
     submissionAuthors,
     users,
     userProfiles,
     userInvitations,
 } from "@/db/schema";
 import { logSubmissionEvent } from "@/lib/event-log";
+import { canAssignReviewerWithVerifiedFiles, canReviewerAccessAssignment } from "@/lib/payment-policy";
+import {
+    canReplaceReviewerAssignmentStatus,
+    canReplaceReviewerRole,
+    resolveOutgoingAssignmentStatusAfterReplacement,
+    validateReviewerReplacementInput,
+} from "@/lib/reviewer-continuity";
+import { submissionEventLog } from "@/db/schema";
 
 import crypto from "crypto";
 import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
-import { 
-    uploadFileToStorage, 
-    triggerDocxToPdfConversion 
+import {
+    uploadFileToStorage,
 } from "@/lib/fs-utils";
 
 import { type ActiveReview, type UnassignedPaper, type ReviewerPerformanceMetrics } from "@/db/types";
@@ -57,10 +65,25 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
             // 1. Max 6 reviewers check (Total assignments for this submission)
             const [totalAssignments] = await tx.select({ value: count() })
                 .from(reviewAssignments)
-                .where(eq(reviewAssignments.submissionId, submissionId));
+                .where(and(
+                    eq(reviewAssignments.submissionId, submissionId),
+                    inArray(reviewAssignments.status, ['assigned', 'accepted', 'completed']),
+                ));
 
             if ((totalAssignments?.value || 0) >= 6) {
                 return { success: false, error: "Maximum of 6 reviewers have already been assigned to this submission." };
+            }
+
+            // The target must be an active reviewer account, not an arbitrary user ID.
+            const [reviewerAccount] = await tx.select({
+                role: users.role,
+                isActive: users.isActive,
+            })
+                .from(users)
+                .where(eq(users.id, reviewerId))
+                .limit(1);
+            if (!reviewerAccount || reviewerAccount.role !== 'reviewer' || !reviewerAccount.isActive) {
+                return { success: false, error: "Select an active reviewer account." };
             }
 
             // 2. Conflict of interest check (Check reviewer institute against ALL co-authors)
@@ -113,7 +136,7 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
                 return { success: false, error: `This reviewer is already assigned to Round ${currentRound} of this submission.` };
             }
 
-            // 5. Prepare a reviewer-only PDF. Never fall back to mainManuscript.
+            // 5. Require an existing reviewer-only PDF (never fall back to mainManuscript or mutate unverified files).
             const [blindedManuscript] = await tx.select()
                 .from(submissionFiles)
                 .where(and(
@@ -126,7 +149,13 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
                 return { success: false, error: "A blinded manuscript is required before assigning a reviewer. Upload the anonymized manuscript first." };
             }
 
-            let pdfUrl: string | null = null;
+            if (pdfFile && pdfFile.size > 0) {
+                return {
+                    success: false,
+                    error: "Upload or generate and verify the reviewer PDF in the submission's Double-blind file verification panel before assigning a reviewer.",
+                };
+            }
+
             const [existingReviewerPdf] = await tx.select()
                 .from(submissionFiles)
                 .where(and(
@@ -135,62 +164,41 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
                 ))
                 .limit(1);
 
-            if (pdfFile && pdfFile.size > 0) {
-                if (pdfFile.type !== 'application/pdf' && !pdfFile.name.toLowerCase().endsWith('.pdf')) {
-                    return { success: false, error: "The reviewer copy must be a PDF." };
-                }
-                if (pdfFile.size > 25 * 1024 * 1024) {
-                    return { success: false, error: "The reviewer PDF must be 25 MB or smaller." };
-                }
-                const bytes = Buffer.from(await pdfFile.arrayBuffer());
-                if (bytes.length < 5 || bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
-                    return { success: false, error: "The uploaded reviewer file is not a valid PDF." };
-                }
-                const fileName = `reviewer_copy_${submissionId}_${Date.now()}.pdf`;
-                const relativePdfPath = `submissions/${fileName}`;
-                await uploadFileToStorage(relativePdfPath, bytes, pdfFile.name);
-                pdfUrl = `/api/files/${relativePdfPath}`;
-                await tx.delete(submissionFiles).where(and(
-                    eq(submissionFiles.versionId, version.id),
-                    eq(submissionFiles.fileType, 'reviewerPdf')
-                ));
-                await tx.insert(submissionFiles).values({
-                    versionId: version.id,
-                    fileType: 'reviewerPdf',
-                    fileUrl: pdfUrl,
-                    originalName: 'blinded_reviewer_manuscript.pdf',
-                    fileSize: pdfFile.size
-                });
-            } else if (existingReviewerPdf) {
-                pdfUrl = existingReviewerPdf.fileUrl;
-            } else if (blindedManuscript.fileUrl.toLowerCase().endsWith('.pdf')) {
-                pdfUrl = blindedManuscript.fileUrl;
-                await tx.insert(submissionFiles).values({
-                    versionId: version.id,
-                    fileType: 'reviewerPdf',
-                    fileUrl: pdfUrl,
-                    originalName: 'blinded_reviewer_manuscript.pdf',
-                    fileSize: blindedManuscript.fileSize ?? 0
-                });
-            } else {
-                try {
-                    const fileName = `reviewer_copy_${submissionId}_${Date.now()}.pdf`;
-                    pdfUrl = `/api/files/submissions/${fileName}`;
-                    const fileSize = await triggerDocxToPdfConversion(blindedManuscript.fileUrl, pdfUrl);
-                    await tx.insert(submissionFiles).values({
-                        versionId: version.id,
-                        fileType: 'reviewerPdf',
-                        fileUrl: pdfUrl,
-                        originalName: 'blinded_reviewer_manuscript.pdf',
-                        fileSize
-                    });
-                } catch (err: unknown) {
-                    console.error("blinded manuscript to reviewer PDF conversion error:", err);
-                    return { success: false, error: "Blinded PDF conversion failed. Upload a verified anonymized PDF manually." };
-                }
+            if (!existingReviewerPdf) {
+                return {
+                    success: false,
+                    error: "Generate and verify the reviewer PDF in the submission's Double-blind file verification panel before assigning a reviewer.",
+                };
             }
 
             // 6. Record Assignment — all reviewers assigned together share the same review round
+            // Every reviewer-visible file must have a current hash-bound editorial verification.
+            const reviewerFiles = await tx.select({
+                id: submissionFiles.id,
+                fileType: submissionFiles.fileType,
+                fileUrl: submissionFiles.fileUrl,
+                fileSize: submissionFiles.fileSize,
+                check: submissionFileBlindingChecks,
+            })
+                .from(submissionFiles)
+                .leftJoin(submissionFileBlindingChecks, eq(submissionFileBlindingChecks.submissionFileId, submissionFiles.id))
+                .where(and(
+                    eq(submissionFiles.versionId, version.id),
+                    inArray(submissionFiles.fileType, ['blindedManuscript', 'reviewerPdf', 'supplementary']),
+                ));
+
+            if (!canAssignReviewerWithVerifiedFiles(reviewerFiles, blindedManuscript.id)) {
+                const names = reviewerFiles
+                    .filter((file) => !file.check || file.check.status !== 'verified' || !file.check.fileSha256
+                        || file.check.fileUrlSnapshot !== file.fileUrl || file.check.fileSizeSnapshot !== file.fileSize
+                        || (file.fileType === 'reviewerPdf' && file.check.sourceFileId !== blindedManuscript.id))
+                    .map((file) => file.fileType).join(', ');
+                return {
+                    success: false,
+                    error: `Reviewer assignment blocked. Editorial blinding verification is required for: ${names || "the blinded source and reviewer PDF"}. Verify each file in the submission detail first.`,
+                };
+            }
+
             const invitationToken = crypto.randomBytes(32).toString('hex');
             const invitationExpires = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000); // 14 days
 
@@ -353,6 +361,26 @@ export async function submitReview(assignmentId: number, formData: FormData): Pr
     }
 
     try {
+        const [preflightAssignment] = await db.select({
+            reviewerId: reviewAssignments.reviewerId,
+            status: reviewAssignments.status,
+            deadline: reviewAssignments.deadline,
+        })
+            .from(reviewAssignments)
+            .where(eq(reviewAssignments.id, assignmentId))
+            .limit(1);
+        if (!preflightAssignment || preflightAssignment.reviewerId !== session.user.id) {
+            return { success: false, error: "Unauthorized: This assignment does not belong to you." };
+        }
+        if (preflightAssignment.status === 'completed') {
+            return { success: false, error: "This review has already been submitted." };
+        }
+        if (!canReviewerAccessAssignment(preflightAssignment.status, preflightAssignment.deadline)) {
+            return { success: false, error: preflightAssignment.status === 'accepted'
+                ? "The review deadline has expired. Contact the editorial office if an extension is required."
+                : "This assignment is not active. Accept the invitation before submitting a review." };
+        }
+
         let fileUrl: string | null = null;
         if (feedbackFile && feedbackFile.size > 0) {
             const bytes = await feedbackFile.arrayBuffer();
@@ -369,6 +397,7 @@ export async function submitReview(assignmentId: number, formData: FormData): Pr
                 submissionId: reviewAssignments.submissionId,
                 versionId: reviewAssignments.versionId,
                 assignmentStatus: reviewAssignments.status,
+                deadline: reviewAssignments.deadline,
                 paperId: submissions.paperId,
                 title: submissionVersions.title,
                 authorEmail: users.email,
@@ -393,9 +422,14 @@ export async function submitReview(assignmentId: number, formData: FormData): Pr
                 throw new Error("Unauthorized: This assignment does not belong to you.");
             }
 
-            // Guard against double submission
+            // A reviewer may submit only while the invitation is accepted and the deadline is active.
             if (info.assignmentStatus === 'completed') {
                 throw new Error("This review has already been submitted.");
+            }
+            if (!canReviewerAccessAssignment(info.assignmentStatus, info.deadline)) {
+                throw new Error(info.assignmentStatus === 'accepted'
+                    ? "The review deadline has expired. Contact the editorial office if an extension is required."
+                    : "This assignment is not active. Accept the invitation before submitting a review.");
             }
 
             // 2. Insert/Update Review
@@ -517,8 +551,13 @@ export async function getActiveReviews(reviewerId?: string): Promise<ActionRespo
         const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required." };
 
-        // If a specific reviewer is requested, ensure requester is admin/editor OR the reviewer themselves
-        if (reviewerId && session.user.role !== 'admin' && session.user.role !== 'editor' && session.user.id !== reviewerId) {
+        if (session.user.role === 'reviewer') {
+            if (reviewerId && reviewerId !== session.user.id) {
+                return { success: false, error: "Unauthorized" };
+            }
+            return { success: true, data: await listActiveReviews(session.user.id) };
+        }
+        if (!['admin', 'editor'].includes(session.user.role)) {
             return { success: false, error: "Unauthorized" };
         }
         return { success: true, data: await listActiveReviews(reviewerId) };
@@ -578,23 +617,43 @@ export async function respondToReviewInvitation(
             return { success: false, error: "Invalid or expired review invitation token." };
         }
 
-        if (assignment.expiresAt && new Date() > new Date(assignment.expiresAt)) {
+        if (assignment.status !== 'assigned') {
+            return { success: false, error: "This invitation has already been answered or is no longer active." };
+        }
+
+        const now = new Date();
+        const invitationExpired = Boolean(assignment.expiresAt && now > new Date(assignment.expiresAt));
+        const deadlineExpired = !canReviewerAccessAssignment("accepted", assignment.deadline, now);
+        if (invitationExpired || deadlineExpired) {
+            await db.update(reviewAssignments)
+                .set({ status: 'expired', respondedAt: now, invitationToken: null, invitationTokenExpiresAt: null })
+                .where(and(eq(reviewAssignments.id, assignment.id), eq(reviewAssignments.status, 'assigned')));
+            await invalidateReviewerAssignmentsCount(assignment.reviewerId);
+            await logSubmissionEvent({
+                submissionId: assignment.submissionId,
+                eventType: 'reviewer_invitation_expired',
+                userId: assignment.reviewerId,
+                description: 'Reviewer invitation expired before acceptance.',
+                metadata: { reviewerId: assignment.reviewerId },
+            });
             return { success: false, error: "This review invitation has expired. Please contact the editorial office." };
         }
 
-        if (assignment.status === 'completed') {
-            return { success: false, error: "This review has already been submitted." };
-        }
-
         const newStatus = action === 'accept' ? 'accepted' : 'declined';
-        await db.update(reviewAssignments)
+        const updateResult = await db.update(reviewAssignments)
             .set({
                 status: newStatus,
-                respondedAt: new Date(),
+                respondedAt: now,
+                invitationToken: null,
+                invitationTokenExpiresAt: null,
                 declineReason: action === 'decline' ? (declineReason || 'Declined by reviewer') : null
             })
-            .where(eq(reviewAssignments.id, assignment.id));
+            .where(and(eq(reviewAssignments.id, assignment.id), eq(reviewAssignments.status, 'assigned')));
+        if (updateResult[0].affectedRows === 0) {
+            return { success: false, error: "This invitation has already been answered or is no longer active." };
+        }
 
+        await invalidateReviewerAssignmentsCount(assignment.reviewerId);
         await logSubmissionEvent({
             submissionId: assignment.submissionId,
             eventType: action === 'accept' ? 'reviewer_accepted' : 'reviewer_declined',
@@ -673,7 +732,11 @@ export async function getReviewerMetrics(): Promise<ActionResponse<Record<string
         const session = await getServerSession();
         if (!session?.user) return { success: false, error: "Authentication required." };
 
-        const rows = await db.select({
+        if (!['admin', 'editor', 'reviewer'].includes(session.user.role)) {
+            return { success: false, error: "Unauthorized" };
+        }
+
+        const metricsQuery = db.select({
             reviewerId: reviewAssignments.reviewerId,
             completedCount: sql<number>`COUNT(CASE WHEN ${reviewAssignments.status} = 'completed' THEN 1 END)`,
             avgRating: sql<number | null>`AVG(${reviews.editorRating})`,
@@ -681,7 +744,10 @@ export async function getReviewerMetrics(): Promise<ActionResponse<Record<string
         })
             .from(reviewAssignments)
             .leftJoin(reviews, eq(reviewAssignments.id, reviews.assignmentId))
-            .groupBy(reviewAssignments.reviewerId);
+            .$dynamic();
+        const rows = await (session.user.role === 'reviewer'
+            ? metricsQuery.where(eq(reviewAssignments.reviewerId, session.user.id)).groupBy(reviewAssignments.reviewerId)
+            : metricsQuery.groupBy(reviewAssignments.reviewerId));
 
         const metricsMap: Record<string, ReviewerPerformanceMetrics> = {};
         for (const row of rows) {
@@ -697,5 +763,367 @@ export async function getReviewerMetrics(): Promise<ActionResponse<Record<string
     } catch (error) {
         console.error("Get Reviewer Metrics Error:", error);
         return serverError(error, "fetch reviewer metrics");
+    }
+}
+
+
+/** Revoke an outstanding reviewer invitation or accepted assignment. */
+export async function revokeReviewerAssignment(
+    assignmentId: number,
+    reason: string,
+): Promise<ActionResponse> {
+    const session = await getServerSession();
+    if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
+        return { success: false, error: "Unauthorized: Admin or Editor access required." };
+    }
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+        return { success: false, error: "Invalid reviewer assignment." };
+    }
+    if (typeof reason !== "string") {
+        return { success: false, error: "A revocation reason is required." };
+    }
+    const cleanReason = reason.trim();
+    if (cleanReason.length < 5 || cleanReason.length > 500) {
+        return { success: false, error: "Provide a revocation reason between 5 and 500 characters." };
+    }
+
+    try {
+        const result = await db.transaction(async (tx) => {
+            const [assignment] = await tx.select({
+                id: reviewAssignments.id,
+                submissionId: reviewAssignments.submissionId,
+                reviewerId: reviewAssignments.reviewerId,
+                status: reviewAssignments.status,
+                reviewRound: reviewAssignments.reviewRound,
+            })
+                .from(reviewAssignments)
+                .where(eq(reviewAssignments.id, assignmentId))
+                .for("update")
+                .limit(1);
+
+            if (!assignment) return { error: "Reviewer assignment not found." } as const;
+            if (!['assigned', 'accepted'].includes(assignment.status)) {
+                return { error: "Only an outstanding invitation or accepted assignment can be revoked." } as const;
+            }
+
+            await tx.update(reviewAssignments)
+                .set({
+                    status: 'revoked',
+                    respondedAt: new Date(),
+                    invitationToken: null,
+                    invitationTokenExpiresAt: null,
+                })
+                .where(and(eq(reviewAssignments.id, assignmentId), inArray(reviewAssignments.status, ['assigned', 'accepted'])));
+
+            return { assignment } as const;
+        });
+
+        if ('error' in result) return { success: false, error: result.error };
+
+        await logSubmissionEvent({
+            submissionId: result.assignment.submissionId,
+            eventType: 'reviewer_revoked',
+            userId: session.user.id,
+            description: `Reviewer assignment revoked (round ${result.assignment.reviewRound}). Reason: ${cleanReason}`,
+            metadata: {
+                reviewerId: result.assignment.reviewerId,
+                reviewRound: result.assignment.reviewRound,
+                reason: cleanReason,
+            },
+        });
+        await invalidateReviewerAssignmentsCount(result.assignment.reviewerId);
+        revalidatePath('/admin/reviews');
+        revalidatePath('/editor/reviews');
+        revalidatePath('/reviewer');
+        return { success: true, message: "Reviewer assignment revoked." };
+    } catch (error) {
+        console.error("Revoke Reviewer Assignment Error:", error);
+        return serverError(error, "revoke reviewer assignment");
+    }
+}
+
+/**
+ * Explicitly replace a reviewer assignment with another active reviewer,
+ * preserving the outgoing assignment/review history and recording an auditable reason.
+ */
+export async function replaceReviewerAssignment(input: {
+    submissionId: number;
+    outgoingAssignmentId: number;
+    incomingReviewerId: string;
+    reason: string;
+    deadline?: string;
+}): Promise<ActionResponse<{ outgoingAssignmentId: number; incomingAssignmentId: number; reviewRound: number }>> {
+    const session = await getAuthorizedSession();
+    if (!session?.user || !canReplaceReviewerRole(session.user.role)) {
+        return { success: false, error: "Unauthorized: Admin or Editor access required." };
+    }
+
+    const validation = validateReviewerReplacementInput(input);
+    if (!validation.valid) {
+        return { success: false, error: validation.error };
+    }
+
+    const { submissionId, outgoingAssignmentId } = input;
+    const { incomingReviewerId, reason: cleanReason } = validation;
+
+    const now = new Date();
+    const defaultDeadline = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    let parsedDeadline = defaultDeadline;
+    if (input.deadline && input.deadline.trim()) {
+        const candidate = new Date(input.deadline);
+        if (Number.isNaN(candidate.getTime())) {
+            return { success: false, error: "Invalid replacement deadline date." };
+        }
+        parsedDeadline = candidate;
+    }
+    const deadlineStr = parsedDeadline.toISOString().slice(0, 10);
+
+    try {
+        const txResult = await db.transaction(async (tx) => {
+            const [outgoing] = await tx.select({
+                id: reviewAssignments.id,
+                submissionId: reviewAssignments.submissionId,
+                reviewerId: reviewAssignments.reviewerId,
+                versionId: reviewAssignments.versionId,
+                reviewRound: reviewAssignments.reviewRound,
+                status: reviewAssignments.status,
+            })
+                .from(reviewAssignments)
+                .where(eq(reviewAssignments.id, outgoingAssignmentId))
+                .for("update")
+                .limit(1);
+
+            if (!outgoing || outgoing.submissionId !== submissionId) {
+                return { error: "Outgoing reviewer assignment not found for this submission." } as const;
+            }
+            if (!canReplaceReviewerAssignmentStatus(outgoing.status)) {
+                return { error: "This reviewer assignment has already been revoked or replaced." } as const;
+            }
+            if (outgoing.reviewerId === incomingReviewerId) {
+                return { error: "Select a different reviewer to replace the outgoing reviewer." } as const;
+            }
+
+            // Guard against concurrent/repeated replacement of the same assignment (including declined/expired/completed).
+            const existingReplacementLogs = await tx.select({
+                id: submissionEventLog.id,
+                metadata: submissionEventLog.metadata,
+            })
+                .from(submissionEventLog)
+                .where(and(
+                    eq(submissionEventLog.submissionId, submissionId),
+                    eq(submissionEventLog.eventType, "reviewer_replaced"),
+                ))
+                .for("update");
+
+            if (existingReplacementLogs.some((entry) => entry.metadata?.['outgoingAssignmentId'] === outgoing.id)) {
+                return { error: "This reviewer assignment has already been replaced." } as const;
+            }
+
+            const [incomingAccount] = await tx.select({
+                id: users.id,
+                role: users.role,
+                isActive: users.isActive,
+                email: users.email,
+                name: userProfiles.fullName,
+            })
+                .from(users)
+                .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
+                .where(eq(users.id, incomingReviewerId))
+                .limit(1);
+
+            if (!incomingAccount || incomingAccount.role !== "reviewer" || !incomingAccount.isActive) {
+                return { error: "Select an active reviewer account as the replacement." } as const;
+            }
+
+            // Conflict of interest check against all co-authors.
+            const [reviewerProfile] = await tx.select({ institute: userProfiles.institute })
+                .from(userProfiles)
+                .where(eq(userProfiles.userId, incomingReviewerId))
+                .limit(1);
+            const authors = await tx.select({
+                name: submissionAuthors.name,
+                institution: submissionAuthors.institution,
+            })
+                .from(submissionAuthors)
+                .where(eq(submissionAuthors.submissionId, submissionId));
+
+            if (reviewerProfile?.institute && reviewerProfile.institute.trim() !== "") {
+                const reviewerInst = reviewerProfile.institute.trim().toLowerCase();
+                const conflict = authors.find((a) => a.institution && a.institution.trim().toLowerCase() === reviewerInst);
+                if (conflict) {
+                    return {
+                        error: `Conflict of Interest Detected: Replacement reviewer belongs to the same institution ("${reviewerProfile.institute}") as author ${conflict.name}.`,
+                    } as const;
+                }
+            }
+
+            // Prevent duplicate assignment for the incoming reviewer in the same round/version.
+            const [duplicate] = await tx.select({ id: reviewAssignments.id })
+                .from(reviewAssignments)
+                .where(and(
+                    eq(reviewAssignments.submissionId, submissionId),
+                    eq(reviewAssignments.reviewerId, incomingReviewerId),
+                    eq(reviewAssignments.versionId, outgoing.versionId),
+                    eq(reviewAssignments.reviewRound, outgoing.reviewRound),
+                ))
+                .limit(1);
+
+            if (duplicate) {
+                return { error: `The replacement reviewer is already assigned to Round ${outgoing.reviewRound} of this submission.` } as const;
+            }
+
+            // Enforce Gate D per-file blinding verification before inviting the incoming reviewer.
+            const [blindedManuscript] = await tx.select({ id: submissionFiles.id })
+                .from(submissionFiles)
+                .where(and(
+                    eq(submissionFiles.versionId, outgoing.versionId),
+                    eq(submissionFiles.fileType, "blindedManuscript"),
+                ))
+                .limit(1);
+            if (!blindedManuscript) {
+                return { error: "A blinded manuscript is required before assigning a replacement reviewer." } as const;
+            }
+
+            const reviewerFiles = await tx.select({
+                id: submissionFiles.id,
+                fileType: submissionFiles.fileType,
+                fileUrl: submissionFiles.fileUrl,
+                fileSize: submissionFiles.fileSize,
+                check: submissionFileBlindingChecks,
+            })
+                .from(submissionFiles)
+                .leftJoin(submissionFileBlindingChecks, eq(submissionFileBlindingChecks.submissionFileId, submissionFiles.id))
+                .where(and(
+                    eq(submissionFiles.versionId, outgoing.versionId),
+                    inArray(submissionFiles.fileType, ["blindedManuscript", "reviewerPdf", "supplementary"]),
+                ));
+
+            if (!canAssignReviewerWithVerifiedFiles(reviewerFiles, blindedManuscript.id)) {
+                return {
+                    error: "Reviewer replacement blocked. Verify all double-blind review files for this version first.",
+                } as const;
+            }
+
+            const nextOutgoingStatus = resolveOutgoingAssignmentStatusAfterReplacement(outgoing.status);
+            if (nextOutgoingStatus === "revoked") {
+                await tx.update(reviewAssignments)
+                    .set({
+                        status: "revoked",
+                        respondedAt: now,
+                        invitationToken: null,
+                        invitationTokenExpiresAt: null,
+                    })
+                    .where(and(
+                        eq(reviewAssignments.id, outgoing.id),
+                        inArray(reviewAssignments.status, ["assigned", "accepted"]),
+                    ));
+            }
+
+            const invitationToken = crypto.randomBytes(32).toString("hex");
+            const invitationExpires = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+
+            const [inserted] = await tx.insert(reviewAssignments).values({
+                submissionId,
+                reviewerId: incomingReviewerId,
+                versionId: outgoing.versionId,
+                assignedBy: session.user.id,
+                reviewRound: outgoing.reviewRound,
+                status: "assigned",
+                deadline: parsedDeadline,
+                assignedAt: now,
+                invitationToken,
+                invitationTokenExpiresAt: invitationExpires,
+            });
+            const incomingAssignmentId = inserted.insertId;
+
+            const [paper] = await tx.select({
+                paperId: submissions.paperId,
+                title: submissionVersions.title,
+            })
+                .from(submissions)
+                .innerJoin(submissionVersions, eq(submissionVersions.id, outgoing.versionId))
+                .where(eq(submissions.id, submissionId))
+                .limit(1);
+
+            await tx.insert(submissionEventLog).values({
+                submissionId,
+                eventType: "reviewer_replaced",
+                userId: session.user.id,
+                description: `Reviewer replaced for Round ${outgoing.reviewRound}. Reason: ${cleanReason}`,
+                metadata: {
+                    reviewRound: outgoing.reviewRound,
+                    outgoingAssignmentId: outgoing.id,
+                    incomingAssignmentId,
+                    outgoingReviewerId: outgoing.reviewerId,
+                    incomingReviewerId,
+                    replacedBy: session.user.id,
+                    replacedAt: now.toISOString(),
+                    reason: cleanReason,
+                },
+            });
+
+            return {
+                outgoing,
+                incomingAssignmentId,
+                incomingAccount,
+                invitationToken,
+                paper,
+            } as const;
+        });
+
+        if ("error" in txResult) {
+            return { success: false, error: txResult.error };
+        }
+
+        if (txResult.incomingAccount.email && txResult.paper) {
+            const template = await emailTemplates.reviewAssignment(
+                txResult.incomingAccount.name || "Reviewer",
+                txResult.paper.title,
+                deadlineStr,
+                txResult.paper.paperId,
+                undefined,
+                txResult.invitationToken,
+            );
+            sendEmail({ to: txResult.incomingAccount.email, subject: template.subject, html: template.html })
+                .catch((e) => console.error("Replacement reviewer email failed:", e));
+        }
+
+        if (txResult.paper) {
+            await createNotification({
+                userId: incomingReviewerId,
+                createdByUserId: session.user.id,
+                type: "review_assigned",
+                priority: "high",
+                message: `You have been assigned to review manuscript ${txResult.paper.paperId}: "${txResult.paper.title}"`,
+                actionLink: "/reviewer/reviews",
+                metadata: {
+                    submissionId,
+                    paperId: txResult.paper.paperId,
+                    reviewAssignmentId: txResult.incomingAssignmentId,
+                },
+            });
+        }
+
+        await invalidateReviewerAssignmentsCount(txResult.outgoing.reviewerId);
+        await invalidateReviewerAssignmentsCount(incomingReviewerId);
+        updateTag(CACHE_TAGS.SUBMISSION(submissionId));
+        updateTag(CACHE_TAGS.SUBMISSIONS);
+        revalidatePath("/admin/reviews");
+        revalidatePath("/editor/reviews");
+        revalidatePath(`/admin/submissions/${submissionId}`);
+        revalidatePath(`/editor/submissions/${submissionId}`);
+
+        return {
+            success: true,
+            message: "Reviewer replaced and audit trail recorded.",
+            data: {
+                outgoingAssignmentId: txResult.outgoing.id,
+                incomingAssignmentId: txResult.incomingAssignmentId,
+                reviewRound: txResult.outgoing.reviewRound,
+            },
+        };
+    } catch (error) {
+        console.error("Replace Reviewer Assignment Error:", error);
+        return serverError(error, "replace reviewer assignment");
     }
 }
