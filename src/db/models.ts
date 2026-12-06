@@ -29,6 +29,8 @@ export type {
     Version,
     NewVersion,
     SubmissionFile,
+    SubmissionFileBlindingCheck,
+    BlindingChecklist,
     Author,
     ReviewAssignment,
     NewReviewAssignment,

@@ -44,8 +44,8 @@ export function MilestoneTimeline({ manuscript }: { manuscript: TrackedManuscrip
     const isStepActive = (step: 'submitted' | 'review' | 'decision') => {
         const s = manuscript.status;
         if (step === 'submitted') return true;
-        if (step === 'review') return ['underReview', 'revisionRequested', 'accepted', 'rejected', 'paymentPending', 'published'].includes(s);
-        if (step === 'decision') return ['accepted', 'rejected', 'paymentPending', 'published'].includes(s);
+        if (step === 'review') return ['underReview', 'revisionRequested', 'accepted', 'rejected', 'published'].includes(s);
+        if (step === 'decision') return ['accepted', 'rejected', 'published'].includes(s);
         return false;
     };
 

@@ -25,6 +25,12 @@ export const AUTHOR_VISIBLE_EVENT_TYPES: ReadonlySet<SubmissionEventType> = new 
 
 const SENSITIVE_METADATA_KEYS: ReadonlySet<string> = new Set([
     "reviewerId",
+    "outgoingReviewerId",
+    "incomingReviewerId",
+    "outgoingAssignmentId",
+    "incomingAssignmentId",
+    "replacedBy",
+    "reason",
     "comments",
     "batchId",
     "depositId",

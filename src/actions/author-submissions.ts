@@ -17,13 +17,15 @@ import {
     reviewAssignments,
     sections,
     reviewerSuggestions,
-    submissionEventLog
+    submissionEventLog,
+    journalSettings
 } from "@/db/schema";
 import { logSubmissionEvent } from "@/lib/event-log";
 import { getServerSession } from "@/lib/auth";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { invalidateSubmittedSubmissionsCount, invalidateAuthorActionsCount } from "./notifications";
+import { planRevisionReviewerContinuity } from "@/lib/reviewer-continuity";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import {
     type AuthorDashboardSubmission,
@@ -76,6 +78,7 @@ export async function getAuthorDashboard(): Promise<ActionResponse<{ submissions
             title: submissionVersions.title,
             paymentStatus: payments.status,
             paymentAmount: payments.amount,
+            apcAmount: journalSettings.apcInr,
             finalPdfUrl: publications.finalPdfUrl,
             volumeNumber: volumesIssues.volumeNumber,
             issueNumber: volumesIssues.issueNumber,
@@ -91,6 +94,7 @@ export async function getAuthorDashboard(): Promise<ActionResponse<{ submissions
             eq(submissionVersions.versionNumber, latestVersions.maxVersion)
         ))
         .leftJoin(payments, eq(submissions.id, payments.submissionId))
+        .leftJoin(journalSettings, eq(journalSettings.id, 1))
         .leftJoin(publications, eq(submissions.id, publications.submissionId))
         .leftJoin(volumesIssues, eq(submissions.issueId, volumesIssues.id))
         .where(eq(submissions.correspondingAuthorId, author.id))
@@ -419,7 +423,86 @@ export async function resubmitPaper(submissionId: number, formData: FormData): P
                 .where(eq(submissions.id, submissionId))
                 .limit(1);
 
-            return { mName, bName, rName, nextVersion, verId, paperId: subRecord?.paperId };
+            // E. Carry forward eligible reviewers from the preceding round by default
+            const prevAssignments = await tx.select({
+                id: reviewAssignments.id,
+                reviewerId: reviewAssignments.reviewerId,
+                assignedBy: reviewAssignments.assignedBy,
+                status: reviewAssignments.status,
+                reviewRound: reviewAssignments.reviewRound,
+            })
+                .from(reviewAssignments)
+                .where(and(
+                    eq(reviewAssignments.submissionId, submissionId),
+                    eq(reviewAssignments.versionId, latest.id),
+                ));
+
+            const existingNextAssignments = await tx.select({
+                reviewerId: reviewAssignments.reviewerId,
+            })
+                .from(reviewAssignments)
+                .where(and(
+                    eq(reviewAssignments.submissionId, submissionId),
+                    eq(reviewAssignments.versionId, verId),
+                ));
+
+            const continuityPlan = planRevisionReviewerContinuity(
+                prevAssignments,
+                existingNextAssignments.map((a) => a.reviewerId),
+            );
+
+            const carriedReviewers: {
+                reviewerId: string;
+                assignedBy: string;
+                sourceAssignmentId: number;
+            }[] = [];
+
+            if (continuityPlan.carryForward.length > 0) {
+                const candidateIds = continuityPlan.carryForward.map((d) => d.reviewerId);
+                const activeReviewerRows = await tx.select({ id: users.id })
+                    .from(users)
+                    .where(and(
+                        inArray(users.id, candidateIds),
+                        eq(users.role, "reviewer"),
+                        eq(users.isActive, true),
+                    ));
+                const activeReviewerSet = new Set(activeReviewerRows.map((u) => u.id));
+
+                const now = new Date();
+                for (const decision of continuityPlan.carryForward) {
+                    if (!activeReviewerSet.has(decision.reviewerId)) continue;
+                    // Prepare the assignment without an invitationToken so invitations are only
+                    // dispatched after the new version passes Gate D blinding verification.
+                    await tx.insert(reviewAssignments).values({
+                        submissionId,
+                        reviewerId: decision.reviewerId,
+                        versionId: verId,
+                        assignedBy: decision.assignedBy,
+                        reviewRound: nextVersion,
+                        status: "assigned",
+                        deadline: null,
+                        assignedAt: now,
+                        invitationToken: null,
+                        invitationTokenExpiresAt: null,
+                    });
+                    carriedReviewers.push({
+                        reviewerId: decision.reviewerId,
+                        assignedBy: decision.assignedBy,
+                        sourceAssignmentId: decision.sourceAssignmentId,
+                    });
+                }
+            }
+
+            return {
+                mName,
+                bName,
+                rName,
+                nextVersion,
+                verId,
+                paperId: subRecord?.paperId,
+                title: latest.title,
+                carriedReviewers,
+            };
         });
 
         // 2. FILE SYSTEM OPERATIONS (POST-COMMIT)
@@ -509,6 +592,20 @@ export async function resubmitPaper(submissionId: number, formData: FormData): P
             }
         });
 
+        if (result.carriedReviewers.length > 0) {
+            await logSubmissionEvent({
+                submissionId,
+                eventType: "reviewers_carried_forward",
+                userId: null,
+                description: `Prepared ${result.carriedReviewers.length} carried-forward reviewer assignment(s) for Round ${result.nextVersion}; invitations will be sent after Gate D blinding verification.`,
+                metadata: {
+                    reviewRound: result.nextVersion,
+                    carriedCount: result.carriedReviewers.length,
+                    reviewerIds: result.carriedReviewers.map((r) => r.reviewerId),
+                },
+            });
+        }
+
         await invalidateSubmittedSubmissionsCount();
         await invalidateAuthorActionsCount(author.id);
         if (submissionId) {
@@ -554,7 +651,7 @@ export async function uploadCopyrightFormAfterAcceptance(submissionId: number, f
         if (!sub) return actionError("Submission not found");
         if (sub.correspondingAuthorId !== author.id) return actionError("Unauthorized access to submission");
 
-        const allowedStatuses: string[] = ['accepted', 'paymentPending', 'published'];
+        const allowedStatuses: string[] = ['accepted', 'published'];
         if (!allowedStatuses.includes(sub.status)) {
             return actionError(`Manuscript status '${sub.status}' does not allow copyright upload.`);
         }

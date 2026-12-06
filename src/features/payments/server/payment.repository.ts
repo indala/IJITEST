@@ -89,7 +89,7 @@ export async function listAcceptedUnpaidPapers(): Promise<UnpaidPaperRow[]> {
         .leftJoin(payments, eq(submissions.id, payments.submissionId))
         .where(
             and(
-                inArray(submissions.status, ["accepted", "paymentPending"]),
+                inArray(submissions.status, ["accepted", "published"]),
                 or(
                     isNull(payments.id),
                     eq(payments.status, "pending"),

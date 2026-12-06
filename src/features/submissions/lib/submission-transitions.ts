@@ -9,8 +9,10 @@ export const ALLOWED_SUBMISSION_TRANSITIONS: Record<SubmissionStatus, readonly S
     editorAssigned: ['underReview', 'revisionRequested', 'rejected'],
     underReview: ['revisionRequested', 'accepted', 'rejected'],
     revisionRequested: ['underReview', 'accepted', 'rejected'],
-    accepted: ['paymentPending', 'published'],
-    paymentPending: ['published', 'accepted'],
+    accepted: ['published'],
+    // Deprecated legacy status: existing records may still advance to publication,
+    // but no application workflow may create this status.
+    paymentPending: ['published'],
     published: ['retracted', 'corrigendum'],
     retracted: [], // Terminal state
     rejected: [],  // Terminal state
@@ -47,7 +49,7 @@ export function getSubmissionStatusLabel(status: SubmissionStatus): string {
         case 'rejected':
             return 'Declined / Rejected';
         case 'paymentPending':
-            return 'Payment Pending';
+            return 'Accepted for Publication';
         case 'published':
             return 'Published';
         case 'retracted':

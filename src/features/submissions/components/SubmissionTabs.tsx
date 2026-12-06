@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useCallback } from 'react';
 import { type SubmissionStatus } from '@/db/types';
 
-export type SubmissionTabValue = 'all' | Extract<SubmissionStatus, 'submitted' | 'underReview' | 'revisionRequested' | 'accepted' | 'paymentPending' | 'published' | 'rejected'>;
+export type SubmissionTabValue = 'all' | Extract<SubmissionStatus, 'submitted' | 'underReview' | 'revisionRequested' | 'accepted' | 'published' | 'rejected'>;
 
 interface TabDefinition {
     label: string;
@@ -17,7 +17,6 @@ const statuses: readonly TabDefinition[] = [
     { label: 'In Review', value: 'underReview' },
     { label: 'Revisions', value: 'revisionRequested' },
     { label: 'Accepted', value: 'accepted' },
-    { label: 'Payment Pending', value: 'paymentPending' },
     { label: 'Published', value: 'published' },
     { label: 'Rejected', value: 'rejected' },
 ];

@@ -15,7 +15,7 @@ import {
     activityLogs,
 } from "@/db/schema";
 import { type Submission } from "@/db/types";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { logSubmissionEvent } from "@/lib/event-log";
@@ -25,6 +25,7 @@ import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
 import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 import {
     invalidateSubmittedSubmissionsCount,
+    invalidateAuthorActionsCount,
 } from "./notifications";
 import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
@@ -87,7 +88,7 @@ async function requestAuthorSubmissionVerification(
         const eligible = manuscript && normalizeTrackingEmail(manuscript.authorEmail) === cleanEmail &&
             (purpose === "revision"
                 ? manuscript.status === "revisionRequested"
-                : manuscript.status === "accepted" || manuscript.status === "paymentPending");
+                : manuscript.status === "accepted");
 
         if (eligible && manuscript) {
             const { code } = await issueTrackingVerification(cleanPaperId, cleanEmail, purpose);
@@ -194,7 +195,7 @@ export async function verifyManuscriptForRevision(
         }
 
         if (manuscript.status !== 'revisionRequested') {
-            if (manuscript.status === 'accepted' || manuscript.status === 'paymentPending' || manuscript.status === 'published') {
+            if (manuscript.status === 'accepted' || manuscript.status === 'published') {
                 return actionError(`This manuscript is already ${manuscript.status}. If you are submitting camera-ready copy, please use 'Final Submission'.`);
             }
             if (manuscript.status === 'underReview' || manuscript.status === 'submitted' || manuscript.status === 'editorAssigned') {
@@ -222,7 +223,7 @@ export async function verifyManuscriptForRevision(
 
 /**
  * Verifies a manuscript's eligibility for a Final (Camera-Ready) Submission.
- * Checks that the paper exists, matching correspondent email, and is in 'accepted' or 'paymentPending' status.
+ * Checks that the paper exists, matching correspondent email, and is in 'accepted' status.
  */
 export async function verifyManuscriptForFinalSubmission(
     paperId: string,
@@ -280,7 +281,7 @@ export async function verifyManuscriptForFinalSubmission(
             return actionError("The entered email does not match the corresponding author on record for this paper.");
         }
 
-        if (manuscript.status !== 'accepted' && manuscript.status !== 'paymentPending') {
+        if (manuscript.status !== 'accepted') {
             if (manuscript.status === 'published') {
                 return actionError("This paper is already published and archived.");
             }
@@ -749,15 +750,13 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
                 });
             }
 
-            // Advance submission status + update timestamp
+            // Uploading camera-ready files or payment evidence does not alter the editorial decision.
             await tx.update(submissions)
-                .set({ status: 'paymentPending', updatedAt: new Date() })
-                .where(
-                    and(
-                        eq(submissions.id, submissionId),
-                        inArray(submissions.status, ['accepted', 'paymentPending'])
-                    )
-                );
+                .set({ updatedAt: new Date() })
+                .where(and(
+                    eq(submissions.id, submissionId),
+                    eq(submissions.status, 'accepted')
+                ));
 
             return { cReadyName, crName, pReceiptName, nextVersion };
         });
@@ -792,6 +791,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
             description: "Final camera-ready manuscript and signed copyright agreement submitted by author.",
             metadata: { paymentReferenceSubmitted: Boolean(utrNumber) }
         });
+        await invalidateAuthorActionsCount(verifyRes.data.userId);
 
         // 4. Notify admin staff
         try {

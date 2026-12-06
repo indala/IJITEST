@@ -30,7 +30,6 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }
     revisionRequested: { label: 'Revision', color: 'text-orange-600', bg: 'bg-orange-500/10' },
     accepted: { label: 'Accepted', color: 'text-emerald-600', bg: 'bg-emerald-500/10' },
     rejected: { label: 'Rejected', color: 'text-rose-600', bg: 'bg-rose-500/10' },
-    paymentPending: { label: 'Payment', color: 'text-purple-600', bg: 'bg-purple-500/10' },
     published: { label: 'Published', color: 'text-emerald-700', bg: 'bg-emerald-500/15' },
 };
 
@@ -58,7 +57,7 @@ async function AuthorStatsSection() {
     const stats: DashboardStat[] = [
         { label: 'Submitted', value: submissions.length, icon: <FileStack className="w-5 h-5 text-primary" /> },
         { label: 'Reviewing', value: submissions.filter((s) => ['submitted', 'editorAssigned', 'underReview'].includes(s.status)).length, icon: <Clock className="w-5 h-5 text-amber-500" /> },
-        { label: 'Accepted', value: submissions.filter((s) => ['accepted', 'paymentPending', 'published'].includes(s.status)).length, icon: <CheckCircle className="w-5 h-5 text-emerald-500" /> },
+        { label: 'Accepted', value: submissions.filter((s) => ['accepted', 'published'].includes(s.status)).length, icon: <CheckCircle className="w-5 h-5 text-emerald-500" /> },
         { label: 'Published', value: submissions.filter((s) => s.status === 'published').length, icon: <BookOpen className="w-5 h-5 text-blue-500" /> },
     ];
 
@@ -172,7 +171,7 @@ async function AuthorSubmissionsSection() {
                                                         <BookOpen className="w-3.5 h-3.5" /> PDF
                                                     </Link>
                                                 </Button>
-                                            ) : (sub.status === 'accepted' || sub.status === 'paymentPending') && !['paid', 'verified', 'waived'].includes(sub.paymentStatus || '') ? (
+                                            ) : sub.status === 'accepted' && Number(sub.apcAmount || 0) > 0 && !['paid', 'verified', 'waived'].includes(sub.paymentStatus || '') ? (
                                                 <Button asChild size="sm" className="h-8 px-3 btn-primary font-semibold rounded-lg shadow-2xs">
                                                     <Link href={`/payment/${sub.paperId}`} className="flex items-center gap-1.5">
                                                         <CreditCard className="w-3.5 h-3.5" /> Pay Fee

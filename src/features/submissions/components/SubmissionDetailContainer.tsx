@@ -34,6 +34,7 @@ import PublicationAssignment from "@/features/submissions/components/Publication
 import RebrandPdfButton from "@/features/submissions/components/RebrandPdfButton";
 import EditDoiModal from "@/features/submissions/components/EditDoiModal";
 import { SubmissionTimeline } from "@/features/submissions/components/SubmissionTimeline";
+import { BlindingVerificationPanel } from "@/features/submissions/components/BlindingVerificationPanel";
 import { SubmissionDecisionActions } from "@/features/submissions/components/SubmissionDecisionActions";
 
 interface SubmissionDetailContainerProps {
@@ -47,7 +48,6 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
             case 'submitted': return 'bg-indigo-500/10 text-indigo-600 border-none';
             case 'underReview': return 'bg-amber-500/10 text-amber-600 border-none';
             case 'accepted': return 'bg-purple-500/10 text-purple-600 border-none';
-            case 'paymentPending': return 'bg-emerald-500/10 text-emerald-600 border-none';
             case 'published': return 'bg-cyan-500/10 text-cyan-600 border-none';
             case 'rejected': return 'bg-rose-500/10 text-rose-600 border-none';
             case 'revisionRequested': return 'bg-orange-500/10 text-orange-600 border-none';
@@ -135,6 +135,8 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                     </p>
                                 </div>
                             </div>
+
+                            <BlindingVerificationPanel submissionId={submission.id} />
 
                             {submission.pdfUrl && (
                                 <div className="space-y-3 sm:space-y-4 pt-4 border-t border-border/30">
@@ -334,30 +336,52 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                         </div>
                                     )}
 
-                                    {(submission.status === 'underReview' || submission.status === 'paymentPending' || (submission.status === 'accepted' && submission.payment && !['paid', 'verified', 'waived'].includes(submission.payment.status))) && (
+                                    {submission.status === 'underReview' && (
+                                        <div className="grid grid-cols-1 gap-2 2xl:gap-4">
+                                            <SubmissionDecisionActions
+                                                submissionId={submission.id}
+                                                paperId={submission.paperId}
+                                                paperTitle={submission.title}
+                                                status={submission.status}
+                                                paymentStatus={submission.payment?.status ?? null}
+                                                canWaive={role === "admin"}
+                                            />
+                                        </div>
+                                    )}
+
+                                    {['accepted', 'published'].includes(submission.status) && (
                                         <div className="space-y-4">
-                                            {(submission.status === 'accepted' || submission.status === 'paymentPending') && (
-                                                <div className="p-6 bg-emerald-500/5 border border-emerald-500/20 rounded-xl text-center space-y-3">
-                                                    <div className="w-10 h-10 bg-emerald-500/10 rounded-xl flex items-center justify-center mx-auto">
-                                                        <CheckCircle className="w-5 h-5 text-emerald-600" />
-                                                    </div>
-                                                    <div className="space-y-1">
-                                                        <p className="text-label font-semibold text-emerald-600 tracking-widest">Authorized</p>
-                                                        <p className="text-label font-medium text-muted-foreground tracking-widest">
-                                                            {submission.status === 'paymentPending' ? 'Article Processing Charge (APC) Pending' : 'Awaiting author remittance...'}
-                                                        </p>
-                                                    </div>
+                                            <div className="p-6 bg-emerald-500/5 border border-emerald-500/20 rounded-xl text-center space-y-3">
+                                                <div className="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center mx-auto">
+                                                    <CheckCircle className="w-5 h-5 text-emerald-600" />
                                                 </div>
-                                            )}
-                                            <div className="grid grid-cols-1 gap-2 2xl:gap-4">
-                                                <SubmissionDecisionActions
-                                                    submissionId={submission.id}
-                                                    paperId={submission.paperId}
-                                                    paperTitle={submission.title}
-                                                    status={submission.status}
-                                                    paymentStatus={submission.payment?.status ?? null}
-                                                />
+                                                <div className="space-y-1">
+                                                    <p className="text-label font-semibold text-emerald-600 tracking-widest">Editorial decision: Accepted</p>
+                                                    {role === "admin" && (
+                                                        <p className="text-label font-medium text-muted-foreground tracking-widest">
+                                                            {submission.payment?.status === 'verified'
+                                                                ? 'Financial clearance verified'
+                                                                : submission.payment?.status === 'paid'
+                                                                    ? 'Payment received; verification pending'
+                                                                    : submission.payment?.status === 'waived'
+                                                                        ? 'APC waived'
+                                                                        : submission.payment?.status === 'failed'
+                                                                            ? 'Payment failed; finance action required'
+                                                                            : submission.payment?.status === 'pending'
+                                                                                ? 'APC invoice issued; payment pending'
+                                                                                : 'No APC invoice recorded'}
+                                                        </p>
+                                                    )}
+                                                </div>
                                             </div>
+                                            <SubmissionDecisionActions
+                                                submissionId={submission.id}
+                                                paperId={submission.paperId}
+                                                paperTitle={submission.title}
+                                                status={submission.status}
+                                                paymentStatus={submission.payment?.status ?? null}
+                                                canWaive={role === "admin"}
+                                            />
                                         </div>
                                     )}
 
@@ -381,6 +405,7 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                                             paperTitle={submission.title}
                                                             status={submission.status}
                                                             paymentStatus={submission.payment.status}
+                                                            canWaive={role === "admin"}
                                                         />
                                                     </CardContent>
                                                 </Card>

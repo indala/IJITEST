@@ -41,12 +41,12 @@ async function EditorStatsSection() {
     const [
         [totalSubmissions],
         [underReview],
-        [pendingPayments],
+        [acceptedSubmissions],
         latestIssue
     ] = await Promise.all([
         db.select({ value: count() }).from(schema.submissions),
         db.select({ value: count() }).from(schema.submissions).where(eq(schema.submissions.status, 'underReview')),
-        db.select({ value: count() }).from(schema.payments).where(eq(schema.payments.status, 'pending')),
+        db.select({ value: count() }).from(schema.submissions).where(eq(schema.submissions.status, 'accepted')),
         db.query.volumesIssues.findFirst({
             where: eq(schema.volumesIssues.status, 'published'),
             orderBy: [desc(schema.volumesIssues.year), desc(schema.volumesIssues.volumeNumber)]
@@ -58,7 +58,7 @@ async function EditorStatsSection() {
     const stats: Stat[] = [
         { label: 'Submissions', value: totalSubmissions?.value ?? 0, icon: 'FileStack', variant: 'indigo' },
         { label: 'Reviewing', value: underReview?.value ?? 0, icon: 'ShieldCheck', variant: 'blue' },
-        { label: 'Pending', value: pendingPayments?.value ?? 0, icon: 'CreditCard', variant: 'emerald' },
+        { label: 'Accepted', value: acceptedSubmissions?.value ?? 0, icon: 'CheckCircle', variant: 'emerald' },
         { label: 'Published', value: currentIssue, icon: 'BookOpen', variant: 'amber' },
     ];
 

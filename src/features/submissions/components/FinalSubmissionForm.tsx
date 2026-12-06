@@ -295,7 +295,7 @@ export default function FinalSubmissionForm() {
                                 {verifiedPaper.paperId}
                             </Badge>
                             <Badge className="badge-success">
-                                {verifiedPaper.status === 'paymentPending' ? 'Payment Pending / Accepted' : 'Accepted for Publication'}
+                                Accepted for Publication
                             </Badge>
                         </div>
                         <h3 className="text-foreground m-0 font-bold leading-snug">

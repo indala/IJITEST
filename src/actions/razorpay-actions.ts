@@ -12,8 +12,9 @@ import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { getServerSession } from "@/lib/auth";
 import { verifyPaymentToken } from "@/lib/payment-token";
-import { sendReceiptEmail } from "@/actions/payments";
+import { sendPaymentReceiptEmail } from "@/lib/payment-receipt";
 import { toRazorpayAmount, validateCapturedRazorpayPayment, verifyRazorpaySignature } from "@/lib/razorpay-validation";
+import { canAccessOwnPayment, canManageFinance, isApcEligibleSubmissionStatus } from "@/lib/payment-policy";
 
 type CreateOrderResponse =
     | { success: true; order: { id: string; amount: number; currency: string; key: string | undefined } }
@@ -40,7 +41,7 @@ export async function createRazorpayOrder(
             return { success: false, error: "Submission not found." };
         }
 
-        if (!["accepted", "paymentPending", "published"].includes(subRecord.status)) {
+        if (!isApcEligibleSubmissionStatus(subRecord.status)) {
             return { success: false, error: "This manuscript is not eligible for APC payment." };
         }
 
@@ -48,13 +49,12 @@ export async function createRazorpayOrder(
         let isAuthorized = Boolean(
             session?.user &&
             (
-                session.user.role === "admin" ||
-                session.user.role === "editor" ||
-                session.user.id === subRecord.correspondingAuthorId
+                canManageFinance(session.user.role) ||
+                canAccessOwnPayment(session.user.role, session.user.id, subRecord.correspondingAuthorId)
             )
         );
 
-        if (!isAuthorized && token) {
+        if (!session?.user && token) {
             isAuthorized = await verifyPaymentToken(subRecord.paperId, subRecord.authorEmail, token);
         }
 
@@ -284,7 +284,6 @@ export async function verifyRazorpayPayment(data: {
             });
 
             const [submission] = await tx.select({
-                status: submissions.status,
                 correspondingAuthorId: submissions.correspondingAuthorId,
             })
                 .from(submissions)
@@ -293,11 +292,6 @@ export async function verifyRazorpayPayment(data: {
 
             if (submission) {
                 authorId = submission.correspondingAuthorId;
-                if (!["published", "retracted", "rejected"].includes(submission.status)) {
-                    await tx.update(submissions)
-                        .set({ status: "accepted", updatedAt: new Date() })
-                        .where(eq(submissions.id, submissionId));
-                }
             }
             paymentChanged = true;
         });
@@ -345,14 +339,14 @@ export async function verifyRazorpayPayment(data: {
                 }).from(payments).where(eq(payments.submissionId, submissionId)).limit(1);
 
                 if (payRow?.id) {
-                    sendReceiptEmail(payRow.id).catch((error) =>
+                    sendPaymentReceiptEmail(payRow.id).catch((error) =>
                         console.error("Automatic Razorpay invoice receipt email failed:", error)
                     );
                 }
 
                 const staff = await db.select({ email: users.email })
                     .from(users)
-                    .where(inArray(users.role, ["admin", "editor"]));
+                    .where(eq(users.role, "admin"));
                 const alertTemplate = await emailTemplates.paymentReceivedAlert(
                     sub.title || "Untitled",
                     sub.paperId || "",

@@ -14,7 +14,7 @@ import { type UserRole } from "@/db/types";
 import { isUserRole } from "@/lib/auth-role";
 import { decideSubmission, autoSyncBlindedManuscriptToReviewerPdf, requestResubmissionWithComments } from '@/actions/submissions';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
-import { assignReviewer, submitReview } from '@/actions/reviews';
+import { assignReviewer, replaceReviewerAssignment, revokeReviewerAssignment, submitReview } from '@/actions/reviews';
 
 import { ReviewItemCard } from './ReviewItemCard';
 import { GroupedReviewCard, type GroupedReview } from './GroupedReviewCard';
@@ -198,6 +198,45 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
         }
     }, [refetchReviews, queryClient]);
 
+    const handleRevoke = useCallback(async (assignmentId: number, reason: string) => {
+        const toastId = toast.loading("Revoking reviewer access...");
+        try {
+            const result = await revokeReviewerAssignment(assignmentId, reason);
+            if (result.success) {
+                toast.success("Reviewer access revoked", { id: toastId });
+                await queryClient.invalidateQueries({ queryKey: reviewKeys.all });
+                await refetchReviews();
+            } else {
+                toast.error(result.error || "Unable to revoke assignment", { id: toastId });
+            }
+        } catch {
+            toast.error("Unable to revoke reviewer assignment", { id: toastId });
+        }
+    }, [queryClient, refetchReviews]);
+
+    const handleReplace = useCallback(async (input: {
+        submissionId: number;
+        outgoingAssignmentId: number;
+        incomingReviewerId: string;
+        reason: string;
+    }) => {
+        const toastId = toast.loading("Replacing reviewer...");
+        try {
+            const result = await replaceReviewerAssignment(input);
+            if (result.success) {
+                toast.success(result.message || "Reviewer replaced", { id: toastId });
+                await queryClient.invalidateQueries({ queryKey: reviewKeys.all });
+                await refetchReviews();
+                return true;
+            }
+            toast.error(result.error || "Unable to replace reviewer", { id: toastId });
+            return false;
+        } catch {
+            toast.error("Unable to replace reviewer", { id: toastId });
+            return false;
+        }
+    }, [queryClient, refetchReviews]);
+
     const handleAssign = useCallback((formData: FormData) => {
         startAssign(async () => {
             const res = await assignReviewer(formData);
@@ -308,9 +347,12 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
                             <GroupedReviewCard
                                 key={group.submissionId}
                                 group={group}
+                                staffReviewers={sortedStaff}
                                 onAccept={handleAcceptGroup}
                                 onReject={handleRejectGroup}
                                 onRevision={handleRevisionGroup}
+                                onRevoke={handleRevoke}
+                                onReplace={handleReplace}
                             />
                         ))
                     ) : (

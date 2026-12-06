@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState, useMemo, useCallback } from 'react';
-import { CheckCircle, X, Download, RefreshCw } from 'lucide-react';
+import { CheckCircle, X, Download, RefreshCw, UserCheck } from 'lucide-react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     Dialog,
     DialogContent,
@@ -14,7 +15,7 @@ import {
     DialogTitle,
     DialogFooter
 } from "@/components/ui/dialog";
-import type { Submission, Version, SubmissionStatus } from '@/db/types';
+import type { Submission, Version, SubmissionStatus, SafeUserWithProfile } from '@/db/types';
 import type { ReviewAssignment } from '@/features/reviews';
 
 export interface GroupedReview {
@@ -27,16 +28,22 @@ export interface GroupedReview {
 
 interface GroupedReviewCardProps {
     group: GroupedReview;
+    staffReviewers?: SafeUserWithProfile[];
     onAccept: (submissionId: Submission['id']) => void;
     onReject: (submissionId: Submission['id']) => void;
     onRevision: (submissionId: Submission['id'], concatenatedComments: string) => Promise<void>;
+    onRevoke: (assignmentId: number, reason: string) => Promise<void>;
+    onReplace?: (input: { submissionId: number; outgoingAssignmentId: number; incomingReviewerId: string; reason: string }) => Promise<boolean>;
 }
 
 export const GroupedReviewCard = React.memo(({
     group,
+    staffReviewers = [],
     onAccept,
     onReject,
     onRevision,
+    onRevoke,
+    onReplace,
 }: GroupedReviewCardProps) => {
     const completedAssignments = useMemo(() => {
         return group.assignments.filter(a => a.status === 'completed' && a.commentsToAuthor);
@@ -46,6 +53,10 @@ export const GroupedReviewCard = React.memo(({
     const [revisionDialogOpen, setRevisionDialogOpen] = useState(false);
     const [revisionText, setRevisionText] = useState('');
     const [isSubmittingRevision, setIsSubmittingRevision] = useState(false);
+    const [replaceTarget, setReplaceTarget] = useState<ReviewAssignment | null>(null);
+    const [incomingReviewerId, setIncomingReviewerId] = useState('');
+    const [replaceReason, setReplaceReason] = useState('');
+    const [isReplacing, setIsReplacing] = useState(false);
 
     const handleToggleComment = (assignmentId: number) => {
         setSelectedComments(prev => ({
@@ -77,13 +88,12 @@ export const GroupedReviewCard = React.memo(({
         }
     };
 
-    const totalReviews = group.assignments.length;
+    const totalReviews = group.assignments.filter(a => !['declined', 'revoked', 'expired'].includes(a.status)).length;
     const completedReviews = group.assignments.filter(a => a.status === 'completed').length;
 
     const getStatusColor = (status: string) => {
         switch (status) {
             case 'accepted': return 'bg-emerald-600 text-white';
-            case 'paymentPending': return 'bg-amber-600 text-white';
             case 'published': return 'bg-emerald-600 text-white';
             case 'rejected': return 'bg-rose-600 text-white';
             case 'underReview': return 'bg-amber-600 text-white';
@@ -157,7 +167,7 @@ export const GroupedReviewCard = React.memo(({
                                             <div className="flex items-center gap-2">
                                                 <span className="text-body-sm font-bold text-foreground">{assignment.reviewerName}</span>
                                                 <Badge className={`h-5 text-badge font-extrabold uppercase border-none rounded ${
-                                                    isCompleted ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'
+                                                    isCompleted ? 'bg-emerald-500 text-white' : ['revoked', 'expired', 'declined'].includes(assignment.status) ? 'bg-muted text-muted-foreground' : 'bg-amber-500 text-white'
                                                 } `}>
                                                     {assignment.status}
                                                 </Badge>
@@ -168,6 +178,38 @@ export const GroupedReviewCard = React.memo(({
                                             </div>
                                         </div>
 
+                                        <div className="flex items-center gap-2">
+                                            {onReplace && assignment.status !== 'revoked' && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs"
+                                                    onClick={() => {
+                                                        setReplaceTarget(assignment);
+                                                        setIncomingReviewerId('');
+                                                        setReplaceReason('');
+                                                    }}
+                                                >
+                                                    <UserCheck className="w-3 h-3 mr-1" /> Replace
+                                                </Button>
+                                            )}
+                                            {!isCompleted && ['assigned', 'accepted'].includes(assignment.status) && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs border-destructive/30 text-destructive hover:bg-destructive/5"
+                                                    onClick={async () => {
+                                                        const reason = window.prompt(`Why are you revoking ${assignment.reviewerName}'s assignment?`);
+                                                        if (reason === null) return;
+                                                        await onRevoke(assignment.id, reason);
+                                                    }}
+                                                >
+                                                    <X className="w-3 h-3 mr-1" /> Revoke
+                                                </Button>
+                                            )}
+                                        </div>
                                         {isCompleted && (
                                             <div className="flex items-center gap-3">
                                                 <Badge variant="outline" className={`h-6 text-badge font-bold uppercase rounded border-none ${
@@ -289,6 +331,74 @@ export const GroupedReviewCard = React.memo(({
                                 className="h-9 bg-primary text-white font-semibold rounded-lg px-4 cursor-pointer"
                             >
                                 {isSubmittingRevision ? 'Sending...' : 'Send Revision Request'}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                {/* Controlled Reviewer Replacement Dialog */}
+                <Dialog open={Boolean(replaceTarget)} onOpenChange={(open) => { if (!open) setReplaceTarget(null); }}>
+                    <DialogContent className="sm:max-w-lg rounded-xl p-6 bg-card border-border shadow-2xl">
+                        <DialogHeader>
+                            <DialogTitle className="font-bold text-primary tracking-tight">Replace Reviewer</DialogTitle>
+                            <DialogDescription className="text-caption text-muted-foreground">
+                                Replace <span className="text-foreground font-medium">{replaceTarget?.reviewerName || "reviewer"}</span> for Round {replaceTarget?.reviewRound || 1}. The outgoing assignment and review history remain preserved.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 pt-2">
+                            <div className="space-y-1.5">
+                                <label className="form-label-brand font-bold text-muted-foreground uppercase tracking-wider">
+                                    Replacement Reviewer
+                                </label>
+                                <Select value={incomingReviewerId} onValueChange={setIncomingReviewerId}>
+                                    <SelectTrigger className="w-full">
+                                        <SelectValue placeholder="Select an active reviewer..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {staffReviewers.map((reviewer) => (
+                                            <SelectItem key={reviewer.id} value={reviewer.id}>
+                                                {reviewer.name || reviewer.email} ({reviewer.email})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="form-label-brand font-bold text-muted-foreground uppercase tracking-wider">
+                                    Replacement Reason (Required)
+                                </label>
+                                <Textarea
+                                    rows={3}
+                                    value={replaceReason}
+                                    onChange={(e) => setReplaceReason(e.target.value)}
+                                    placeholder="Explain why this reviewer is being replaced (5-500 characters)..."
+                                    className="text-body-sm"
+                                />
+                            </div>
+                        </div>
+                        <DialogFooter className="pt-4 border-t border-border/50 flex gap-2">
+                            <Button variant="outline" onClick={() => setReplaceTarget(null)} disabled={isReplacing}>
+                                Cancel
+                            </Button>
+                            <Button
+                                disabled={isReplacing || !incomingReviewerId || replaceReason.trim().length < 5}
+                                onClick={async () => {
+                                    if (!replaceTarget || !onReplace) return;
+                                    setIsReplacing(true);
+                                    try {
+                                        const ok = await onReplace({
+                                            submissionId: group.submissionId,
+                                            outgoingAssignmentId: replaceTarget.id,
+                                            incomingReviewerId,
+                                            reason: replaceReason,
+                                        });
+                                        if (ok) setReplaceTarget(null);
+                                    } finally {
+                                        setIsReplacing(false);
+                                    }
+                                }}
+                            >
+                                {isReplacing ? "Replacing..." : "Confirm Replacement"}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

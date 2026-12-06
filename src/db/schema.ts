@@ -161,7 +161,8 @@ export const submissions = mysqlTable("submissions", {
     // Status Flow
     status: mysqlEnum("status", [
         'submitted', 'editorAssigned', 'underReview', 
-        'revisionRequested', 'accepted', 'rejected', 
+        'revisionRequested', 'accepted', 'rejected',
+        // Deprecated legacy value. New workflows must use payments.status instead.
         'paymentPending', 'published', 'retracted', 'corrigendum'
     ]).default('submitted').notNull(),
     
@@ -294,6 +295,37 @@ export const submissionFilesRelations = relations(submissionFiles, ({ one }) => 
     }),
 }));
 
+
+export type BlindingChecklist = {
+    fileMetadataReviewed: boolean;
+    authorIdentifiersRemoved: boolean;
+    commentsAndTrackedChangesReviewed: boolean;
+    visibleContentReviewed: boolean;
+    supplementaryMaterialReviewed: boolean;
+};
+
+/** A hash-bound editorial sign-off for one immutable submission file row. */
+export const submissionFileBlindingChecks = mysqlTable("submission_file_blinding_checks", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    submissionFileId: int("submission_file_id").notNull().references(() => submissionFiles.id, { onDelete: "cascade" }),
+    versionId: int("version_id").notNull().references(() => submissionVersions.id, { onDelete: "cascade" }),
+    sourceFileId: int("source_file_id").references(() => submissionFiles.id, { onDelete: "set null" }),
+    fileUrlSnapshot: varchar("file_url_snapshot", { length: 500 }).notNull(),
+    fileSizeSnapshot: int("file_size_snapshot"),
+    fileSha256: varchar("file_sha256", { length: 64 }).notNull(),
+    status: mysqlEnum("status", ['verified', 'rejected']).notNull(),
+    checklist: json("checklist").$type<BlindingChecklist>().notNull(),
+    notes: text("notes"),
+    checkedBy: varchar("checked_by", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    checkedAt: timestamp("checked_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    uniqueIndex("submission_file_blinding_file_unique").on(table.submissionFileId),
+    index("submission_file_blinding_version_idx").on(table.versionId),
+    index("submission_file_blinding_status_idx").on(table.status),
+]);
+
 // 👥 7. SUBMISSION AUTHORS (Co-Authors)
 export const submissionAuthors = mysqlTable("submission_authors", {
     id: int("id").primaryKey().autoincrement().notNull(),
@@ -376,6 +408,12 @@ export const SUBMISSION_EVENT_TYPES = [
     'reviewer_invited',
     'reviewer_accepted',
     'reviewer_declined',
+    'reviewer_revoked',
+    'reviewer_replaced',
+    'reviewers_carried_forward',
+    'reviewer_invitation_expired',
+    'blinding_file_verified',
+    'blinding_file_rejected',
     'reviewer_assigned',
     'review_submitted',
     'revision_requested',
@@ -458,12 +496,13 @@ export const reviewAssignments = mysqlTable("review_assignments", {
     versionId: int("version_id").notNull().references(() => submissionVersions.id, { onDelete: "cascade" }),
     assignedBy: varchar("assigned_by", { length: 36 }).notNull().references(() => users.id, { onDelete: "cascade" }),
     reviewRound: int("review_round").default(1).notNull(),
-    status: mysqlEnum("status", ['assigned', 'accepted', 'declined', 'completed']).default('assigned').notNull(),
+    status: mysqlEnum("status", ['assigned', 'accepted', 'declined', 'completed', 'revoked', 'expired']).default('assigned').notNull(),
     deadline: date("deadline"),
     assignedAt: timestamp("assigned_at").defaultNow(),
     respondedAt: timestamp("responded_at"),
     lastReminderSentAt: timestamp("last_reminder_sent_at"),
     reminderCount: int("reminder_count").default(0).notNull(),
+    deliveryLeaseToken: varchar("delivery_lease_token", { length: 36 }),
     invitationToken: varchar("invitation_token", { length: 64 }),
     invitationTokenExpiresAt: timestamp("invitation_token_expires_at"),
     declineReason: text("decline_reason"),
@@ -681,6 +720,7 @@ export const notificationTypes = [
   "paper_rejected",
   "payment_pending",
   "payment_verified",
+  "payment_waived",
   "chat_message",
   "paper_published",
   "review_reminder",
