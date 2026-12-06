@@ -2,8 +2,8 @@
 import "server-only"
 
 import { db } from "@/lib/db";
-import { payments, submissions, submissionVersions, userProfiles, users } from "@/db/schema";
-import { eq, desc, sql } from "drizzle-orm";
+import { payments, submissions, submissionVersions, userProfiles, users, activityLogs } from "@/db/schema";
+import { eq, desc, and } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { invalidateAuthorActionsCount } from "./notifications";
@@ -23,6 +23,7 @@ import {
     normalizePaperId,
     normalizeTrackingEmail,
 } from "@/lib/tracking-verification";
+import { canManuallySettlePayment, canTransitionPaymentStatus } from "@/lib/payment-policy";
 import {
     listAcceptedUnpaidPapers,
     listPayments,
@@ -54,73 +55,114 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
         }
 
         let authorId: string | null = null;
-        const invoiceNum = `INV-${new Date().getFullYear()}-${paymentId.toString().padStart(5, '0')}`;
-        await db.transaction(async (tx) => {
-            await tx.update(payments)
-                .set({ 
-                    status, 
-                    transactionId: transactionId || null, 
-                    paidAt: status === 'paid' || status === 'verified' || status === 'waived' ? new Date() : null,
-                    invoiceNumber: ['paid', 'verified', 'waived'].includes(status)
-                        ? sql`COALESCE(${payments.invoiceNumber}, ${invoiceNum})`
-                        : undefined
-                })
-                .where(eq(payments.id, paymentId));
+        const transitionError = await db.transaction(async (tx) => {
+            const [payment] = await tx.select({
+                id: payments.id,
+                submissionId: payments.submissionId,
+                status: payments.status,
+                transactionId: payments.transactionId,
+                provider: payments.provider,
+                invoiceNumber: payments.invoiceNumber,
+            })
+                .from(payments)
+                .where(eq(payments.id, paymentId))
+                .for("update")
+                .limit(1);
 
-            // Move submission forward when payment is confirmed
-            if (status === 'verified' || status === 'waived') {
-                const [payment] = await tx.select({ 
-                    submissionId: payments.submissionId,
-                    currentStatus: submissions.status,
-                    correspondingAuthorId: submissions.correspondingAuthorId
+            if (!payment) return "Payment record not found.";
+
+            const allowedTransition = canTransitionPaymentStatus(payment.status, status);
+
+            if (!allowedTransition) {
+                return "Invalid payment status transition. Only pending-to-paid, pending-to-failed, and paid-to-verified are permitted.";
+            }
+
+            if (status === "paid" && !canManuallySettlePayment(payment.provider)) {
+                return "This payment provider must confirm settlement through its verified provider callback. Manual settlement is disabled.";
+            }
+
+            const cleanTransactionId = transactionId?.trim();
+            if (status === "paid" && !cleanTransactionId) {
+                return "A bank or gateway transaction reference is required before marking payment as paid.";
+            }
+
+            await tx.update(payments)
+                .set({
+                    status,
+                    transactionId: status === "paid" ? cleanTransactionId : status === "failed" ? null : payment.transactionId,
+                    provider: status === "paid" ? (payment.provider || "manual") : payment.provider,
+                    paidAt: status === "paid" ? new Date() : status === "failed" ? null : undefined,
+                    invoiceNumber: status === "paid"
+                        ? (payment.invoiceNumber || ("INV-" + new Date().getFullYear() + "-" + paymentId.toString().padStart(5, "0")))
+                        : undefined,
                 })
-                    .from(payments)
-                    .innerJoin(submissions, eq(payments.submissionId, submissions.id))
-                    .where(eq(payments.id, paymentId))
+                .where(and(eq(payments.id, paymentId), eq(payments.status, payment.status)));
+
+            await tx.insert(activityLogs).values({
+                entityType: "payment",
+                entityId: String(payment.id),
+                action: status === "paid" ? "payment.manual_paid" : status === "verified" ? "payment.archive_authorized" : "payment.manual_failed",
+                performedBy: session.user.id,
+                metadata: JSON.stringify({
+                    fromStatus: payment.status,
+                    toStatus: status,
+                    provider: payment.provider || (status === "paid" ? "manual" : null),
+                    transactionId: status === "paid" ? cleanTransactionId : payment.transactionId,
+                }),
+            });
+
+            if (status === "verified") {
+                const [submission] = await tx.select({
+                    status: submissions.status,
+                    correspondingAuthorId: submissions.correspondingAuthorId,
+                })
+                    .from(submissions)
+                    .where(eq(submissions.id, payment.submissionId))
                     .limit(1);
-                
-                if (payment) {
-                    authorId = payment.correspondingAuthorId;
-                    if (payment.currentStatus !== 'published' && payment.currentStatus !== 'retracted' && payment.currentStatus !== 'rejected') {
+
+                if (submission) {
+                    authorId = submission.correspondingAuthorId;
+                    if (!["published", "retracted", "rejected"].includes(submission.status)) {
                         await tx.update(submissions)
-                            .set({ status: 'accepted' })
+                            .set({ status: "accepted" })
                             .where(eq(submissions.id, payment.submissionId));
                     }
                 }
             }
+
+            return null;
         });
 
-        if (authorId) {
+        if (transitionError) {
+            return { success: false, error: transitionError };
+        }
+
+        if (authorId && status === "verified") {
             await invalidateAuthorActionsCount(authorId);
 
-            if (status === 'verified' || status === 'waived') {
-                const payInfo = await db.select({ 
-                    paperId: submissions.paperId,
-                    submissionId: payments.submissionId
-                })
-                    .from(payments)
-                    .innerJoin(submissions, eq(payments.submissionId, submissions.id))
-                    .where(eq(payments.id, paymentId))
-                    .limit(1);
+            const [payInfo] = await db.select({
+                paperId: submissions.paperId,
+                submissionId: payments.submissionId,
+            })
+                .from(payments)
+                .innerJoin(submissions, eq(payments.submissionId, submissions.id))
+                .where(eq(payments.id, paymentId))
+                .limit(1);
 
-                if (payInfo[0]) {
-                    await createNotification({
-                        userId: authorId,
-                        createdByUserId: session.user.id,
-                        type: "payment_verified",
-                        priority: "high",
-                        message: `Payment verified for manuscript ${payInfo[0].paperId}. Your paper has been cleared for publication.`,
-                        actionLink: `/author/submissions/${payInfo[0].submissionId}`,
-                        metadata: { submissionId: payInfo[0].submissionId, paperId: payInfo[0].paperId }
-                    });
+            if (payInfo) {
+                await createNotification({
+                    userId: authorId,
+                    createdByUserId: session.user.id,
+                    type: "payment_verified",
+                    priority: "high",
+                    message: "Payment verified for manuscript " + payInfo.paperId + ". Your paper has been cleared for publication.",
+                    actionLink: "/author/submissions/" + payInfo.submissionId,
+                    metadata: { submissionId: payInfo.submissionId, paperId: payInfo.paperId },
+                });
 
-                    // Automatically email official PDF Tax Invoice & APC Receipt to author upon verification
-                    if (status === 'verified') {
-                        sendReceiptEmail(paymentId).catch((err) =>
-                            console.error("Automatic invoice receipt email failed:", err)
-                        );
-                    }
-                }
+                sendReceiptEmail(paymentId).catch((err) =>
+                    console.error("Automatic invoice receipt email failed:", err)
+                );
             }
         }
 
@@ -133,8 +175,8 @@ export async function updatePaymentStatus(paymentId: number, status: PaymentStat
             updateTag(CACHE_TAGS.SUBMISSION(payRecord.submissionId));
         }
         updateTag(CACHE_TAGS.SUBMISSIONS);
-        revalidatePath('/admin/payments');
-        revalidatePath('/admin/submissions');
+        revalidatePath("/admin/payments");
+        revalidatePath("/admin/submissions");
         return { success: true };
     } catch (error) {
         console.error("Update Payment Error:", error);
@@ -153,6 +195,10 @@ export async function initializePayment(submissionId: number, amount: number, cu
             .from(payments)
             .where(eq(payments.submissionId, submissionId))
             .limit(1);
+
+        if (existing && ["paid", "verified", "waived"].includes(existing.status)) {
+            return { success: false, error: "This APC payment is already settled or waived and cannot be reinitialized." };
+        }
 
         const isResend = Boolean(existing);
 
@@ -279,7 +325,7 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
             return { success: false, error: "Payment record not found." };
         }
 
-        if (payment.status === 'paid' || payment.status === 'verified') {
+        if (['paid', 'verified', 'waived'].includes(payment.status)) {
             return { success: false, error: `Payment is already ${payment.status}. Cannot resend a request for a settled fee.` };
         }
 
@@ -357,55 +403,86 @@ export async function getAcceptedUnpaidPapers(): Promise<ActionResponse<UnpaidPa
 export async function waivePayment(submissionId: number): Promise<ActionResponse> {
     try {
         const session = await getServerSession();
-        if (!session?.user || session.user.role !== 'admin') {
+        if (!session?.user || session.user.role !== "admin") {
             return { success: false, error: "Unauthorized" };
         }
 
         let authorId: string | null = null;
-        await db.transaction(async (tx) => {
-            const [sub] = await tx.select({ 
+        const waiverError = await db.transaction(async (tx) => {
+            const [sub] = await tx.select({
                 correspondingAuthorId: submissions.correspondingAuthorId,
-                currentStatus: submissions.status
+                currentStatus: submissions.status,
             })
                 .from(submissions)
                 .where(eq(submissions.id, submissionId))
                 .limit(1);
-            if (sub) {
-                authorId = sub.correspondingAuthorId;
-            }
 
-            // Create or update payment record as waived
-            const [existingPayment] = await tx.select({ id: payments.id })
+            if (!sub) return "Submission not found.";
+            authorId = sub.correspondingAuthorId;
+
+            const [existingPayment] = await tx.select({
+                id: payments.id,
+                status: payments.status,
+                amount: payments.amount,
+                currency: payments.currency,
+            })
                 .from(payments)
                 .where(eq(payments.submissionId, submissionId))
+                .for("update")
                 .limit(1);
 
-            if (existingPayment) {
-                await tx.update(payments)
-                    .set({ status: 'waived', paidAt: new Date() })
-                    .where(eq(payments.submissionId, submissionId));
-            } else {
-                await tx.insert(payments).values({
-                    submissionId,
-                    amount: '0.00',
-                    currency: 'INR',
-                    status: 'waived',
-                    paidAt: new Date()
-                });
+            if (existingPayment && ["paid", "verified"].includes(existingPayment.status)) {
+                return "A received or verified payment cannot be waived. Resolve the payment through the finance workflow.";
             }
-            
-            // Only update status to 'accepted' if not already published, retracted, or rejected
-            if (sub && sub.currentStatus !== 'published' && sub.currentStatus !== 'retracted' && sub.currentStatus !== 'rejected') {
+            if (existingPayment?.status === "waived") {
+                return "This payment is already waived.";
+            }
+
+            let paymentId: number;
+            if (existingPayment) {
+                paymentId = existingPayment.id;
+                await tx.update(payments)
+                    .set({ status: "waived", provider: "waiver", transactionId: null, paidAt: new Date() })
+                    .where(eq(payments.id, existingPayment.id));
+            } else {
+                const [inserted] = await tx.insert(payments).values({
+                    submissionId,
+                    amount: "0.00",
+                    currency: "INR",
+                    status: "waived",
+                    provider: "waiver",
+                    paidAt: new Date(),
+                });
+                paymentId = inserted.insertId;
+            }
+
+            await tx.insert(activityLogs).values({
+                entityType: "payment",
+                entityId: String(paymentId),
+                action: "payment.waived",
+                performedBy: session.user.id,
+                metadata: JSON.stringify({
+                    fromStatus: existingPayment?.status ?? null,
+                    toStatus: "waived",
+                    previousAmount: existingPayment?.amount ?? null,
+                    previousCurrency: existingPayment?.currency ?? null,
+                }),
+            });
+
+            if (!["published", "retracted", "rejected"].includes(sub.currentStatus)) {
                 await tx.update(submissions)
-                    .set({ status: 'accepted' })
+                    .set({ status: "accepted" })
                     .where(eq(submissions.id, submissionId));
             }
+
+            return null;
         });
+
+        if (waiverError) return { success: false, error: waiverError };
 
         if (authorId) {
             await invalidateAuthorActionsCount(authorId);
-
-        const [sub] = await db.select({ paperId: submissions.paperId })
+            const [sub] = await db.select({ paperId: submissions.paperId })
                 .from(submissions)
                 .where(eq(submissions.id, submissionId))
                 .limit(1);
@@ -416,19 +493,18 @@ export async function waivePayment(submissionId: number): Promise<ActionResponse
                     createdByUserId: session.user.id,
                     type: "payment_verified",
                     priority: "high",
-                    message: `Payment waived for manuscript ${sub.paperId}. Your paper has been cleared for publication.`,
-                    actionLink: `/author/submissions/${submissionId}`,
-                    metadata: { submissionId, paperId: sub.paperId }
+                    message: "APC payment waived for manuscript " + sub.paperId + ".",
+                    actionLink: "/author/submissions/" + submissionId,
+                    metadata: { submissionId, paperId: sub.paperId },
                 });
             }
         }
-        if (submissionId) {
-            updateTag(CACHE_TAGS.SUBMISSION(submissionId));
-        }
+
+        updateTag(CACHE_TAGS.SUBMISSION(submissionId));
         updateTag(CACHE_TAGS.SUBMISSIONS);
-        revalidatePath('/admin/submissions');
-        revalidatePath(`/admin/submissions/${submissionId}`);
-        revalidatePath('/admin/payments');
+        revalidatePath("/admin/submissions");
+        revalidatePath("/admin/submissions/" + submissionId);
+        revalidatePath("/admin/payments");
         return { success: true };
     } catch (error) {
         console.error("Waive Payment Error:", error);

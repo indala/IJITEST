@@ -166,6 +166,8 @@ export type PaymentRow = Payment & {
     paperId: Submission['paperId'];
     authorName: UserProfile['fullName'];
     authorEmail: User['email'];
+    paymentProofUrl?: string | null;
+    paymentProofName?: string | null;
 };
 
 export type UnpaidPaperRow = Pick<Submission, 'id' | 'paperId'> & {

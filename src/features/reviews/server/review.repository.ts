@@ -21,7 +21,7 @@ export async function listActiveReviews(
             versionId: submissionFiles.versionId,
         })
         .from(submissionFiles)
-        .where(eq(submissionFiles.fileType, "pdfVersion"))
+        .where(eq(submissionFiles.fileType, "reviewerPdf"))
         .groupBy(submissionFiles.versionId)
         .as("manuscripts");
 
@@ -88,7 +88,7 @@ export async function listUnassignedPapers(): Promise<UnassignedPaper[]> {
             pdfUrl: sql<string>`MAX(${submissionFiles.fileUrl})`.as("pdfUrl"),
         })
         .from(submissionFiles)
-        .where(eq(submissionFiles.fileType, "pdfVersion"))
+        .where(eq(submissionFiles.fileType, "reviewerPdf"))
         .groupBy(submissionFiles.versionId)
         .as("manuscripts");
 

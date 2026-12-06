@@ -113,75 +113,80 @@ export async function assignReviewer(formData: FormData): Promise<ActionResponse
                 return { success: false, error: `This reviewer is already assigned to Round ${currentRound} of this submission.` };
             }
 
-            // 5. PDF copy for reviewer
-            let pdfUrl: string | null = null;
-            const existingPdfs = await tx.select()
+            // 5. Prepare a reviewer-only PDF. Never fall back to mainManuscript.
+            const [blindedManuscript] = await tx.select()
                 .from(submissionFiles)
                 .where(and(
                     eq(submissionFiles.versionId, version.id),
-                    eq(submissionFiles.fileType, 'pdfVersion')
+                    eq(submissionFiles.fileType, 'blindedManuscript')
+                ))
+                .limit(1);
+
+            if (!blindedManuscript) {
+                return { success: false, error: "A blinded manuscript is required before assigning a reviewer. Upload the anonymized manuscript first." };
+            }
+
+            let pdfUrl: string | null = null;
+            const [existingReviewerPdf] = await tx.select()
+                .from(submissionFiles)
+                .where(and(
+                    eq(submissionFiles.versionId, version.id),
+                    eq(submissionFiles.fileType, 'reviewerPdf')
                 ))
                 .limit(1);
 
             if (pdfFile && pdfFile.size > 0) {
-                const bytes = await pdfFile.arrayBuffer();
+                if (pdfFile.type !== 'application/pdf' && !pdfFile.name.toLowerCase().endsWith('.pdf')) {
+                    return { success: false, error: "The reviewer copy must be a PDF." };
+                }
+                if (pdfFile.size > 25 * 1024 * 1024) {
+                    return { success: false, error: "The reviewer PDF must be 25 MB or smaller." };
+                }
+                const bytes = Buffer.from(await pdfFile.arrayBuffer());
+                if (bytes.length < 5 || bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
+                    return { success: false, error: "The uploaded reviewer file is not a valid PDF." };
+                }
                 const fileName = `reviewer_copy_${submissionId}_${Date.now()}.pdf`;
                 const relativePdfPath = `submissions/${fileName}`;
-                await uploadFileToStorage(relativePdfPath, Buffer.from(bytes), pdfFile.name);
+                await uploadFileToStorage(relativePdfPath, bytes, pdfFile.name);
                 pdfUrl = `/api/files/${relativePdfPath}`;
-
+                await tx.delete(submissionFiles).where(and(
+                    eq(submissionFiles.versionId, version.id),
+                    eq(submissionFiles.fileType, 'reviewerPdf')
+                ));
                 await tx.insert(submissionFiles).values({
                     versionId: version.id,
-                    fileType: 'pdfVersion',
+                    fileType: 'reviewerPdf',
                     fileUrl: pdfUrl,
-                    originalName: 'reviewer_manuscript.pdf',
+                    originalName: 'blinded_reviewer_manuscript.pdf',
                     fileSize: pdfFile.size
                 });
-            } else if (existingPdfs.length > 0) {
-                const existingPdf = existingPdfs[0];
-                if (existingPdf) {
-                    pdfUrl = existingPdf.fileUrl;
-                }
+            } else if (existingReviewerPdf) {
+                pdfUrl = existingReviewerPdf.fileUrl;
+            } else if (blindedManuscript.fileUrl.toLowerCase().endsWith('.pdf')) {
+                pdfUrl = blindedManuscript.fileUrl;
+                await tx.insert(submissionFiles).values({
+                    versionId: version.id,
+                    fileType: 'reviewerPdf',
+                    fileUrl: pdfUrl,
+                    originalName: 'blinded_reviewer_manuscript.pdf',
+                    fileSize: blindedManuscript.fileSize ?? 0
+                });
             } else {
-                // 3.4 Double-Blind Manuscript Anonymization: Prioritize blinded manuscript if present
-                const blindedFiles = await tx.select()
-                    .from(submissionFiles)
-                    .where(and(
-                        eq(submissionFiles.versionId, version.id),
-                        eq(submissionFiles.fileType, 'blindedManuscript')
-                    ))
-                    .limit(1);
-
-                const manuscript = blindedFiles[0] || (await tx.select()
-                    .from(submissionFiles)
-                    .where(and(
-                        eq(submissionFiles.versionId, version.id),
-                        eq(submissionFiles.fileType, 'mainManuscript')
-                    ))
-                    .limit(1))[0];
-
-                if (!manuscript) return { success: false, error: "No manuscript file available." };
-
-                if (manuscript.fileUrl.toLowerCase().endsWith('.pdf')) {
-                    pdfUrl = manuscript.fileUrl;
-                } else {
-                    // Convert DOCX to PDF using iLovePDF via storage service
-                    try {
-                        const fileName = `converted_${submissionId}_${Date.now()}.pdf`;
-                        pdfUrl = `/api/files/submissions/${fileName}`;
-                        const fileSize = await triggerDocxToPdfConversion(manuscript.fileUrl, pdfUrl);
-
-                        await tx.insert(submissionFiles).values({
-                            versionId: version.id,
-                            fileType: 'pdfVersion',
-                            fileUrl: pdfUrl,
-                            originalName: manuscript.fileType === 'blindedManuscript' ? 'blinded_reviewer_manuscript.pdf' : 'system_converted_pdf.pdf',
-                            fileSize: fileSize
-                        });
-                    } catch (err: unknown) {
-                        console.error("docx to pdf conversion error:", err);
-                        return { success: false, error: "PDF Conversion failed. Please upload a PDF manually." };
-                    }
+                try {
+                    const fileName = `reviewer_copy_${submissionId}_${Date.now()}.pdf`;
+                    pdfUrl = `/api/files/submissions/${fileName}`;
+                    const fileSize = await triggerDocxToPdfConversion(blindedManuscript.fileUrl, pdfUrl);
+                    await tx.insert(submissionFiles).values({
+                        versionId: version.id,
+                        fileType: 'reviewerPdf',
+                        fileUrl: pdfUrl,
+                        originalName: 'blinded_reviewer_manuscript.pdf',
+                        fileSize
+                    });
+                } catch (err: unknown) {
+                    console.error("blinded manuscript to reviewer PDF conversion error:", err);
+                    return { success: false, error: "Blinded PDF conversion failed. Upload a verified anonymized PDF manually." };
                 }
             }
 

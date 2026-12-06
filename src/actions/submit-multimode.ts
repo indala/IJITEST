@@ -2,6 +2,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import { isValidBankTransferReference } from "@/lib/payment-policy";
 import {
     submissions,
     submissionFiles,
@@ -11,6 +12,7 @@ import {
     userProfiles,
     payments,
     journalSettings,
+    activityLogs,
 } from "@/db/schema";
 import { type Submission } from "@/db/types";
 import { eq, desc, and, inArray } from "drizzle-orm";
@@ -564,6 +566,9 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
         const authorEmail = (formData.get("authorEmail") as string)?.trim().toLowerCase();
         const verificationCode = (formData.get("verificationCode") as string)?.trim() || "";
         const utrNumber = (formData.get("utrNumber") as string)?.trim() || "";
+        if (!isValidBankTransferReference(utrNumber)) {
+            return actionError("Enter a valid bank UTR/reference (6–100 letters, digits, hyphens, or slashes).");
+        }
         const cameraReadyFile = formData.get("cameraReadyManuscript") as File | null;
         const copyrightFile = formData.get("copyrightForm") as File | null;
         const paymentReceiptFile = formData.get("paymentReceipt") as File | null;
@@ -586,7 +591,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
         if (!verifyRes.success) return actionError(verifyRes.error);
         if (!verifyRes.data) return actionError("Eligibility verification failed.");
 
-        const { submissionId } = verifyRes.data;
+        const { submissionId, userId: verifiedAuthorId } = verifyRes.data;
 
         if (!cameraReadyFile || cameraReadyFile.size === 0) {
             return actionError("Final camera-ready manuscript (.docx) is required.");
@@ -630,6 +635,19 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
 
         // 1. Transactional DB commit
         const txResult = await db.transaction(async (tx) => {
+            const [existingPayment] = await tx.select({
+                id: payments.id,
+                status: payments.status,
+                amount: payments.amount,
+            })
+                .from(payments)
+                .where(eq(payments.submissionId, submissionId))
+                .limit(1);
+
+            if (existingPayment && ["paid", "verified", "waived"].includes(existingPayment.status)) {
+                return { paymentError: "A settled payment is already recorded for this manuscript. The final package was not allowed to replace it." as const };
+            }
+
             const versionsArr = await tx.select()
                 .from(submissionVersions)
                 .where(eq(submissionVersions.submissionId, submissionId))
@@ -693,29 +711,42 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
 
             await tx.insert(submissionFiles).values(filesToInsert);
 
-            // Handle payment transaction record if UTR or receipt is provided
+            // A submitted UTR or receipt is evidence for staff review, never proof of settlement.
             if (utrNumber || (paymentReceiptFile && paymentReceiptFile.size > 0)) {
-                const existingPay = await tx.select({ id: payments.id })
-                    .from(payments)
-                    .where(eq(payments.submissionId, submissionId))
-                    .limit(1);
-
-                if (existingPay.length > 0) {
+                let paymentId: number;
+                if (existingPayment) {
+                    paymentId = existingPayment.id;
                     await tx.update(payments)
                         .set({
-                            transactionId: utrNumber || undefined,
-                            status: utrNumber ? 'paid' : 'pending'
+                            transactionId: utrNumber || null,
+                            provider: "bank_transfer",
+                            status: "pending",
+                            paidAt: null,
                         })
-                        .where(eq(payments.id, existingPay[0]!.id));
+                        .where(eq(payments.id, existingPayment.id));
                 } else {
-                    await tx.insert(payments).values({
+                    const [paymentInsert] = await tx.insert(payments).values({
                         submissionId,
                         amount: apcAmount,
                         currency: "INR",
-                        status: utrNumber ? 'paid' : 'pending',
+                        provider: "bank_transfer",
+                        status: "pending",
                         transactionId: utrNumber || null,
                     });
+                    paymentId = paymentInsert.insertId;
                 }
+
+                await tx.insert(activityLogs).values({
+                    entityType: "payment",
+                    entityId: String(paymentId),
+                    action: utrNumber ? "payment.bank_transfer_reference_submitted" : "payment.proof_submitted",
+                    performedBy: verifiedAuthorId,
+                    metadata: JSON.stringify({
+                        provider: "bank_transfer",
+                        utrNumber: utrNumber || null,
+                        receiptFileName: paymentReceiptFile?.name || null,
+                    }),
+                });
             }
 
             // Advance submission status + update timestamp
@@ -730,6 +761,10 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
 
             return { cReadyName, crName, pReceiptName, nextVersion };
         });
+
+        if ("paymentError" in txResult) {
+            return actionError(txResult.paymentError);
+        }
 
         // 2. Storage operations
         const cReadyPath = `submissions/${txResult.cReadyName}`;
@@ -755,7 +790,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
             userId: verifyRes.data.userId,
             eventType: "revision_submitted",
             description: "Final camera-ready manuscript and signed copyright agreement submitted by author.",
-            metadata: { utrNumber: utrNumber || null }
+            metadata: { paymentReferenceSubmitted: Boolean(utrNumber) }
         });
 
         // 4. Notify admin staff

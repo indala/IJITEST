@@ -6,6 +6,7 @@ import {
     submissionVersions,
     userProfiles,
     users,
+    submissionFiles,
 } from "@/db/schema";
 import type { PaymentRow, UnpaidPaperRow } from "@/db/contracts";
 
@@ -35,6 +36,8 @@ export async function listPayments(): Promise<PaymentRow[]> {
             paperId: submissions.paperId,
             authorName: userProfiles.fullName,
             authorEmail: users.email,
+            paymentProofUrl: submissionFiles.fileUrl,
+            paymentProofName: submissionFiles.originalName,
         })
         .from(payments)
         .innerJoin(submissions, eq(payments.submissionId, submissions.id))
@@ -46,6 +49,13 @@ export async function listPayments(): Promise<PaymentRow[]> {
             and(
                 eq(submissionVersions.submissionId, submissions.id),
                 eq(submissionVersions.versionNumber, latestVersions.maxVersion),
+            ),
+        )
+        .leftJoin(
+            submissionFiles,
+            and(
+                eq(submissionFiles.versionId, submissionVersions.id),
+                eq(submissionFiles.fileType, "paymentProof"),
             ),
         )
         .orderBy(desc(payments.createdAt))

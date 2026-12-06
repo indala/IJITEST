@@ -429,7 +429,6 @@ export default function PaymentClient({ id }: { id: string }) {
                                                     paperId={manuscript.paperId}
                                                     currency={currency}
                                                     token={verifiedToken || tokenFromUrl}
-                                                    authorEmail={verifiedEmail || emailFromUrl}
                                                     onSuccess={() => setPaid(true)}
                                                 />
                                                 <div className="flex items-center justify-center gap-4 pt-1 opacity-40">

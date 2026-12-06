@@ -276,7 +276,8 @@ export const submissionFiles = mysqlTable("submission_files", {
         'copyrightForm', 
         'supplementary', 
         'feedback', 
-        'paymentProof'
+        'paymentProof',
+        'reviewerPdf'
     ]).notNull(),
     fileUrl: varchar("file_url", { length: 500 }).notNull(),
     originalName: varchar("original_name", { length: 255 }),
