@@ -7,9 +7,9 @@ import {
     submissions, 
     reviewAssignments
 } from '@/db/schema';
-import { eq, and, or } from 'drizzle-orm';
+import { eq, and, or, desc } from 'drizzle-orm';
 import { getStorageServiceRequestConfig } from '@/lib/storage-service-client';
-import { type FileType } from '@/db/types';
+import { canReviewerAccessAssignmentStatus, canReviewerAccessSubmissionFile } from '@/lib/payment-policy';
 import path from 'path';
 
 /**
@@ -180,6 +180,7 @@ async function checkSubmissionAccess(userId: string, role: string, fileUrl: stri
 
     const files = await db.select({
         submissionId: submissionVersions.submissionId,
+        versionId: submissionVersions.id,
         authorId: submissions.correspondingAuthorId,
         fileType: submissionFiles.fileType,
     })
@@ -191,12 +192,13 @@ async function checkSubmissionAccess(userId: string, role: string, fileUrl: stri
         eq(submissionFiles.fileUrl, legacyUrl),
         eq(submissionFiles.fileUrl, directUrl),
         eq(submissionFiles.fileUrl, cleanPath)
-    ))
-    .limit(1);
+    ));
 
-    const fileData = files[0];
+    const fileData = role === 'reviewer'
+        ? files.find((file) => canReviewerAccessSubmissionFile(file.fileType))
+        : files[0];
     if (!fileData) return false;
-    const { submissionId, authorId, fileType } = fileData;
+    const { submissionId, versionId, authorId, fileType } = fileData;
 
     if (role === 'author') {
         return authorId === userId;
@@ -205,19 +207,20 @@ async function checkSubmissionAccess(userId: string, role: string, fileUrl: stri
     if (role === 'reviewer') {
         // Strict double-blind confidentiality:
         // Reviewers can ONLY access anonymized blinded manuscripts or system review PDFs
-        const allowedReviewerFileTypes: FileType[] = ['blindedManuscript', 'pdfVersion', 'supplementary'];
-        if (!allowedReviewerFileTypes.includes(fileType)) {
+        if (!canReviewerAccessSubmissionFile(fileType)) {
             return false;
         }
 
-        const assignments = await db.select()
+        const assignments = await db.select({ status: reviewAssignments.status })
             .from(reviewAssignments)
             .where(and(
                 eq(reviewAssignments.submissionId, submissionId),
+                eq(reviewAssignments.versionId, versionId),
                 eq(reviewAssignments.reviewerId, userId)
             ))
+            .orderBy(desc(reviewAssignments.reviewRound))
             .limit(1);
-        return assignments.length > 0;
+        return assignments.some((assignment) => canReviewerAccessAssignmentStatus(assignment.status));
     }
 
     return false;

@@ -12,7 +12,7 @@ import type { ReviewAssignment } from '@/features/reviews';
 import { useUsers } from '@/features/users';
 import { type UserRole } from "@/db/types";
 import { isUserRole } from "@/lib/auth-role";
-import { decideSubmission, autoSyncManuscriptToPdf, requestResubmissionWithComments } from '@/actions/submissions';
+import { decideSubmission, autoSyncBlindedManuscriptToReviewerPdf, requestResubmissionWithComments } from '@/actions/submissions';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { assignReviewer, submitReview } from '@/actions/reviews';
 
@@ -61,7 +61,7 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
         setIsConverting(true);
         const tid = toast.loading("Converting archive...");
         try {
-            const res = await autoSyncManuscriptToPdf(parseInt(selectedSubmissionId));
+            const res = await autoSyncBlindedManuscriptToReviewerPdf(parseInt(selectedSubmissionId));
             if (res.success) {
                 toast.success("Manuscript synchronized", { id: tid });
                 queryClient.invalidateQueries({ queryKey: reviewKeys.unassignedPapers() });

@@ -243,7 +243,7 @@ export function AssignReviewerDialog({
                     <div className="space-y-3">
                         <div className="flex items-center justify-between px-1">
                             <label className="form-label-brand font-bold text-primary tracking-widest uppercase">
-                                Manuscript PDF {hasExistingPdf ? '(Verified)' : '(Required)'}
+                                Blinded reviewer PDF {hasExistingPdf ? '(Ready)' : '(Required)'}
                             </label>
                             {hasExistingPdf && (
                                 <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 animate-pulse">
@@ -253,7 +253,13 @@ export function AssignReviewerDialog({
                             )}
                         </div>
 
-                        {!hasExistingPdf && selectedSubmissionId && (
+                        {!selectedPaper?.isBlinded && selectedSubmissionId && (
+                            <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-700">
+                                A blinded manuscript has not been uploaded for this version. Reviewer assignment is blocked until the anonymized manuscript is provided.
+                            </p>
+                        )}
+
+                        {!hasExistingPdf && selectedSubmissionId && selectedPaper?.isBlinded && (
                             <Button
                                 type="button"
                                 onClick={onAutoConvert}
@@ -272,7 +278,8 @@ export function AssignReviewerDialog({
                                 name="pdfFile"
                                 type="file"
                                 accept=".pdf"
-                                required={!hasExistingPdf}
+                                required={!hasExistingPdf && !!selectedPaper?.isBlinded}
+                                disabled={!selectedPaper?.isBlinded || isAssigning}
                                 onChange={(e) => setAssignFile(e.target.files?.[0] || null)}
                                 className="absolute inset-0 opacity-0 cursor-pointer z-10"
                             />
@@ -286,7 +293,7 @@ export function AssignReviewerDialog({
                                     <>
                                         <FileUp className="w-5 h-5 text-primary/40 group-hover:scale-110 transition-all" />
                                         <p className="text-label font-semibold text-primary/60 uppercase tracking-widest">
-                                            {hasExistingPdf ? 'Overwrite existing PDF' : 'Select manuscript PDF'}
+                                            {hasExistingPdf ? 'Replace blinded reviewer PDF' : 'Select verified anonymized PDF'}
                                         </p>
                                     </>
                                 )}

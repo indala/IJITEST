@@ -938,3 +938,74 @@ export async function issueCorrigendum(
         return serverError(error, "issue corrigendum");
     }
 }
+
+
+/**
+ * Create a reviewer-only PDF from the explicitly blinded manuscript.
+ * This deliberately does not fall back to the unblinded main manuscript.
+ */
+export async function autoSyncBlindedManuscriptToReviewerPdf(submissionId: number): Promise<ActionResponse> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
+            return { success: false, error: "Unauthorized" };
+        }
+        if (!Number.isSafeInteger(submissionId) || submissionId <= 0) {
+            return { success: false, error: "Invalid submission." };
+        }
+
+        const [latestVersion] = await db.select()
+            .from(submissionVersions)
+            .where(eq(submissionVersions.submissionId, submissionId))
+            .orderBy(desc(submissionVersions.versionNumber))
+            .limit(1);
+        if (!latestVersion) return { success: false, error: "No submission version found." };
+
+        const [blindedManuscript] = await db.select()
+            .from(submissionFiles)
+            .where(and(
+                eq(submissionFiles.versionId, latestVersion.id),
+                eq(submissionFiles.fileType, 'blindedManuscript')
+            ))
+            .limit(1);
+        if (!blindedManuscript) {
+            return { success: false, error: "A blinded manuscript is required before a reviewer PDF can be generated. Upload the anonymized manuscript first." };
+        }
+
+        let reviewerPdfUrl = blindedManuscript.fileUrl;
+        let fileSize = blindedManuscript.fileSize ?? 0;
+        if (!blindedManuscript.fileUrl.toLowerCase().endsWith('.pdf')) {
+            const fileName = `reviewer_copy_v${latestVersion.versionNumber}_${Date.now()}.pdf`;
+            reviewerPdfUrl = `/api/files/submissions/${fileName}`;
+            fileSize = await triggerDocxToPdfConversion(blindedManuscript.fileUrl, reviewerPdfUrl);
+        }
+
+        await db.transaction(async (tx) => {
+            await tx.delete(submissionFiles).where(and(
+                eq(submissionFiles.versionId, latestVersion.id),
+                eq(submissionFiles.fileType, 'reviewerPdf')
+            ));
+            await tx.insert(submissionFiles).values({
+                versionId: latestVersion.id,
+                fileType: 'reviewerPdf',
+                fileUrl: reviewerPdfUrl,
+                originalName: 'blinded_reviewer_manuscript.pdf',
+                fileSize,
+            });
+            await tx.update(submissions)
+                .set({ updatedAt: new Date() })
+                .where(eq(submissions.id, submissionId));
+        });
+
+        revalidatePath('/admin/reviews');
+        revalidatePath('/editor/reviews');
+        revalidatePath('/reviewer/reviews');
+        revalidatePath('/admin/submissions');
+        revalidatePath('/editor/submissions');
+        purgeCacheTags(CACHE_TAGS.SUBMISSION(submissionId), CACHE_TAGS.SUBMISSIONS);
+        return { success: true };
+    } catch (error) {
+        console.error("Blinded reviewer PDF conversion failed:", error);
+        return serverError(error, "prepare blinded reviewer PDF");
+    }
+}

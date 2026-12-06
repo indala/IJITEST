@@ -191,6 +191,25 @@ const PaymentItemCard = React.memo(({ item, onUpdateStatus }: { item: PaymentRow
                                 <span>{item.amount} {item.currency}</span>
                             </div>
                         </div>
+                        {item.provider === "bank_transfer" && item.transactionId && (
+                            <div className="space-y-0.5">
+                                <p className="text-meta">Author-submitted UTR / Reference</p>
+                                <span className="font-mono text-foreground">{item.transactionId}</span>
+                            </div>
+                        )}
+                        {item.paymentProofUrl && (
+                            <div className="space-y-0.5">
+                                <p className="text-meta">Payment Evidence</p>
+                                <a
+                                    href={item.paymentProofUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-primary underline underline-offset-2"
+                                >
+                                    {item.paymentProofName || "View uploaded receipt"}
+                                </a>
+                            </div>
+                        )}
                     </div>
                 </div>
                 <div className="shrink-0 flex flex-wrap items-center gap-2.5 border-t lg:border-t-0 pt-3 lg:pt-0 border-border/50">
@@ -263,7 +282,7 @@ const PaymentItemCard = React.memo(({ item, onUpdateStatus }: { item: PaymentRow
                     {item.status === 'pending' ? (
                         <Button
                             onClick={async () => {
-                                const txId = prompt("Enter Bank/Gateway Transaction Reference:");
+                                const txId = prompt("Enter Bank/Gateway Transaction Reference:", item.provider === "bank_transfer" ? item.transactionId || "" : "");
                                 if (txId) {
                                     await onUpdateStatus(item.id, 'paid', txId);
                                 }
