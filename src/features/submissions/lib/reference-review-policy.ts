@@ -31,8 +31,38 @@ export interface VerifiedBlindingSnapshot {
     fileSha256: string;
 }
 
+export interface ReferenceReviewState {
+    submissionStatus: string;
+    latestVersionId: number | null;
+    referenceVersionId: number;
+    referenceRunId: number;
+    latestRunId: number | null;
+    latestRunStatus: string | null;
+}
+
+export function isReferenceStaffRole(role: string | null | undefined): boolean {
+    return role === "admin" || role === "editor";
+}
+
 export function isReviewStageStatus(status: string): boolean {
     return ["submitted", "editorAssigned", "underReview", "revisionRequested"].includes(status);
+}
+
+export function validateReferenceExtractionClaim(status: string, hasPendingRun: boolean): string | null {
+    if (!isReviewStageStatus(status)) {
+        return "Review-stage regex extraction is available only before editorial acceptance.";
+    }
+    if (hasPendingRun) {
+        return "Reference extraction is already running for this submission version.";
+    }
+    return null;
+}
+
+export function isReviewerPdfBoundToBlindedSource(
+    reviewerPdfSourceFileId: number | null | undefined,
+    blindedSourceFileId: number,
+): boolean {
+    return reviewerPdfSourceFileId === blindedSourceFileId;
 }
 
 export function isCurrentVerifiedBlindingSnapshot(
@@ -52,6 +82,22 @@ export function isCurrentVerifiedBlindingSnapshot(
     );
 }
 
+export function validateReferenceReviewState(state: ReferenceReviewState): string | null {
+    if (!isReviewStageStatus(state.submissionStatus)) {
+        return "Reference candidates can only be reviewed before editorial acceptance.";
+    }
+    if (state.latestVersionId === null || state.referenceVersionId !== state.latestVersionId) {
+        return "This reference belongs to an older submission version. Review candidates from the latest version instead.";
+    }
+    if (state.latestRunId === null || state.referenceRunId !== state.latestRunId) {
+        return "This reference belongs to an older extraction run. Refresh the latest extraction results before editing.";
+    }
+    if (state.latestRunStatus !== "completed" && state.latestRunStatus !== "completed_with_warnings") {
+        return "References can only be reviewed after the latest extraction run has completed.";
+    }
+    return null;
+}
+
 export function validateReferenceReviewInput(input: ReviewSubmissionReferenceInput): string | null {
     if (!Number.isSafeInteger(input.submissionId) || input.submissionId <= 0
         || !Number.isSafeInteger(input.referenceId) || input.referenceId <= 0) {
@@ -59,6 +105,9 @@ export function validateReferenceReviewInput(input: ReviewSubmissionReferenceInp
     }
     if (!["confirmed", "uncertain", "unmatched", "excluded"].includes(input.verificationStatus)) {
         return "Invalid reference review status.";
+    }
+    if (input.verificationStatus === "excluded") {
+        return "Reference exclusion is not enabled until migration 0017 is approved and applied to the intended development database.";
     }
     if (input.year !== undefined && input.year !== null
         && (!Number.isInteger(input.year) || input.year < 1000 || input.year > 2100)) {
