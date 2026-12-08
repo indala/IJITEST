@@ -1,0 +1,1 @@
+ALTER TABLE `submission_references` MODIFY COLUMN `verification_status` enum('unverified','confirmed','uncertain','unmatched','excluded') NOT NULL DEFAULT 'unverified';

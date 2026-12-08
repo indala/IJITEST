@@ -7,6 +7,8 @@ import { db } from "@/db";
 import {
     referenceExtractionRuns,
     submissionFiles,
+    submissionFileBlindingChecks,
+    submissions,
     submissionReferences,
     submissionVersions,
 } from "@/db/schema";
@@ -15,6 +17,12 @@ import { actionError, actionSuccess, serverError, type ActionResponse } from "@/
 import { getServerSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/utils";
 import { getStorageServiceClient } from "@/lib/storage-service-client";
+import {
+    isCurrentVerifiedBlindingSnapshot,
+    isReviewStageStatus,
+    validateReferenceReviewInput,
+    type ReviewSubmissionReferenceInput,
+} from "@/features/submissions/lib/reference-review-policy";
 
 const STAFF_ROLES = new Set(["admin", "editor"]);
 
@@ -57,18 +65,41 @@ export async function extractSubmissionVersionReferences(
             return actionError("Submission version not found.");
         }
 
+        const [submission] = await db
+            .select({ status: submissions.status })
+            .from(submissions)
+            .where(eq(submissions.id, submissionId))
+            .limit(1);
+        if (!submission) return actionError("Submission not found.");
+        if (!isReviewStageStatus(submission.status)) {
+            return actionError("Review-stage regex extraction is available only before editorial acceptance.");
+        }
+
         const files = await db
             .select()
             .from(submissionFiles)
             .where(eq(submissionFiles.versionId, version.id));
+        const reviewerPdf = files.find((file) => file.fileType === "reviewerPdf");
+        const blindedSource = files.find((file) => file.fileType === "blindedManuscript");
+        if (!reviewerPdf || !blindedSource) {
+            return actionError("A blinded manuscript and its reviewer PDF are required before reference extraction.");
+        }
 
-        const mainFile =
-            files.find((f) => f.fileType === "mainManuscript") ??
-            files.find((f) => f.fileType === "pdfVersion");
-        const cachedPdf = files.find((f) => f.fileType === "pdfVersion");
+        const [reviewerPdfCheck] = await db
+            .select()
+            .from(submissionFileBlindingChecks)
+            .where(eq(submissionFileBlindingChecks.submissionFileId, reviewerPdf.id))
+            .limit(1);
+        const [blindedSourceCheck] = await db
+            .select()
+            .from(submissionFileBlindingChecks)
+            .where(eq(submissionFileBlindingChecks.submissionFileId, blindedSource.id))
+            .limit(1);
 
-        if (!mainFile) {
-            return actionError("No manuscript file found for this submission version.");
+        if (!isCurrentVerifiedBlindingSnapshot(reviewerPdf, reviewerPdfCheck, version.id)
+            || !isCurrentVerifiedBlindingSnapshot(blindedSource, blindedSourceCheck, version.id)
+            || reviewerPdfCheck?.sourceFileId !== blindedSource.id) {
+            return actionError("The reviewer PDF and blinded source must have current, hash-bound editorial verification before extraction.");
         }
 
         const [insertedRun] = await db
@@ -76,10 +107,10 @@ export async function extractSubmissionVersionReferences(
             .values({
                 submissionId,
                 versionId: version.id,
-                sourceFileId: mainFile.id,
+                sourceFileId: reviewerPdf.id,
                 triggeredByUserId: session.user.id,
                 status: "pending",
-                parserName: "grobid",
+                parserName: "regex",
             })
             .$returningId();
 
@@ -89,9 +120,9 @@ export async function extractSubmissionVersionReferences(
         }
 
         try {
-            const result = await getStorageServiceClient().extractReferences(
-                mainFile.fileUrl,
-                cachedPdf && cachedPdf.id !== mainFile.id ? cachedPdf.fileUrl : undefined,
+            const result = await getStorageServiceClient().extractReferencesRegex(
+                reviewerPdf.fileUrl,
+                reviewerPdfCheck.fileSha256,
             );
 
             await db.transaction(async (tx) => {
@@ -211,5 +242,93 @@ export async function getSubmissionVersionReferences(
         return actionSuccess({ run: latestRun, references });
     } catch (error) {
         return serverError(error, "load submission references");
+    }
+}
+
+
+function cleanReferenceField(value: string | null | undefined, maxLength: number): string | null {
+    const cleaned = value?.trim() ?? "";
+    if (!cleaned) return null;
+    return cleaned.slice(0, maxLength);
+}
+
+/** Saves editorial corrections and an explicit verification/exclusion decision for one candidate. */
+export async function reviewSubmissionReference(
+    input: ReviewSubmissionReferenceInput,
+): Promise<ActionResponse<SubmissionReference>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !STAFF_ROLES.has(session.user.role)) {
+            return actionError("Unauthorized");
+        }
+        const validationError = validateReferenceReviewInput(input);
+        if (validationError) return actionError(validationError);
+
+        const [existing] = await db
+            .select()
+            .from(submissionReferences)
+            .where(and(
+                eq(submissionReferences.id, input.referenceId),
+                eq(submissionReferences.submissionId, input.submissionId),
+            ))
+            .limit(1);
+        if (!existing) return actionError("Reference candidate not found for this submission.");
+
+        const authors = (input.authorsText ?? "")
+            .split(/[;\n]+/)
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .slice(0, 40)
+            .map((fullName) => ({
+                fullName: fullName.slice(0, 500),
+                firstName: null,
+                middleName: null,
+                lastName: null,
+            }));
+        const doi = cleanReferenceField(input.doi, 255);
+        const normalizedDoi = doi
+            ? doi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "").toLowerCase()
+            : null;
+        const title = cleanReferenceField(input.title, 10_000);
+        const journalOrConference = cleanReferenceField(input.journalOrConference, 10_000);
+        const publisher = cleanReferenceField(input.publisher, 255);
+
+        await db
+            .update(submissionReferences)
+            .set({
+                title,
+                authors,
+                year: input.year ?? null,
+                journalOrConference,
+                publisher,
+                volume: cleanReferenceField(input.volume, 50),
+                issue: cleanReferenceField(input.issue, 50),
+                pages: cleanReferenceField(input.pages, 100),
+                doi,
+                normalizedDoi,
+                isbn: cleanReferenceField(input.isbn, 64),
+                issn: cleanReferenceField(input.issn, 64),
+                url: cleanReferenceField(input.url, 1000),
+                verificationStatus: input.verificationStatus,
+                verifiedByUserId: session.user.id,
+                verifiedAt: new Date(),
+            })
+            .where(and(
+                eq(submissionReferences.id, input.referenceId),
+                eq(submissionReferences.submissionId, input.submissionId),
+            ));
+
+        const [savedReference] = await db
+            .select()
+            .from(submissionReferences)
+            .where(eq(submissionReferences.id, input.referenceId))
+            .limit(1);
+        if (!savedReference) return actionError("Reference was updated but could not be reloaded.");
+
+        revalidatePath(`/admin/submissions/${input.submissionId}`);
+        revalidatePath(`/editor/submissions/${input.submissionId}`);
+        return actionSuccess(savedReference, "Reference review saved.");
+    } catch (error) {
+        return serverError(error, "review submission reference");
     }
 }
