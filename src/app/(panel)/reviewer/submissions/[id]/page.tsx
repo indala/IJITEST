@@ -46,10 +46,12 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
     if (!response.success || !response.data) return notFound();
 
     const submission = response.data;
+    const reviewerPdf = submission.latestVersion?.files.find((file) => file.fileType === 'reviewerPdf');
+    const pdfUrl = user.role === 'reviewer' ? reviewerPdf?.fileUrl || '' : submission.pdfUrl;
 
     // Verify assignment for reviewers
     if (user.role === 'reviewer') {
-        const isAssigned = submission.allReviews?.some((r) => r.reviewerId === user.id);
+        const isAssigned = submission.reviewAssignments?.some((assignment) => assignment.reviewerId === user.id);
         if (!isAssigned) {
             return (
                 <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
@@ -149,17 +151,19 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
                             )}
 
                             <div className="pt-4 2xl:pt-6">
-                                {submission.pdfUrl ? (
+                                {pdfUrl ? (
                                     <Button asChild className="w-full h-11 gap-2.5 font-bold uppercase tracking-wider shadow-md rounded-lg bg-primary hover:bg-primary/90 transition-all cursor-pointer text-white">
-                                        <a href={getSecureUrl(submission.pdfUrl)} download>
+                                        <a href={getSecureUrl(pdfUrl)} download>
                                             <Download className="w-4 h-4" /> Download PDF
                                         </a>
                                     </Button>
-                                ) : (
+                                ) : user.role !== 'reviewer' ? (
                                     <AdminPdfUpload
                                         submissionId={submission.id}
-                                        currentUrl={getSecureUrl(submission.pdfUrl)}
+                                        currentUrl={getSecureUrl(pdfUrl)}
                                     />
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">The verified reviewer PDF is not available for this assignment.</p>
                                 )}
                             </div>
                         </CardContent>
@@ -169,10 +173,10 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
                 <div className="lg:col-span-8">
                     <Card className="border-border/50 shadow-sm overflow-hidden h-[60dvh] sm:h-[75dvh] lg:h-[calc(100dvh-140px)] min-h-[420px] lg:sticky lg:top-24 bg-muted/10">
                         <CardContent className="p-0 h-full flex flex-col">
-                            {submission.pdfUrl ? (
+                            {pdfUrl ? (
                                 <div className="flex-1 h-full relative group">
                                     <PdfViewer
-                                        pdfUrl={getSecureUrl(submission.pdfUrl)}
+                                        pdfUrl={getSecureUrl(pdfUrl)}
                                         title={submission.title}
                                     />
                                     <div className="absolute inset-0 pointer-events-none ring-1 ring-inset ring-black/5" />

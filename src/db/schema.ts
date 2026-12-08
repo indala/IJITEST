@@ -1006,6 +1006,7 @@ export const submissionReferences = mysqlTable("submission_references", {
         "confirmed",
         "uncertain",
         "unmatched",
+        "excluded",
     ]).default("unverified").notNull(),
     matchedSource: varchar("matched_source", { length: 30 }),
     externalMetadata: json("external_metadata").$type<Record<string, unknown>>(),

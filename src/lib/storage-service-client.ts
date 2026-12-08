@@ -64,7 +64,7 @@ const extractedReferenceSchema = z.object({
 
 const extractReferencesResponseSchema = z.object({
     status: z.enum(['completed', 'completed_with_warnings', 'scanned_no_text']),
-    parserName: z.literal('grobid'),
+    parserName: z.enum(['grobid', 'regex']),
     parserVersion: z.string().nullable(),
     sourceFormat: z.enum(['docx', 'pdf']),
     usedCachedPdf: z.boolean(),
@@ -490,6 +490,21 @@ export class StorageServiceClient {
         );
     }
 
+    async extractReferencesRegex(inputUrl: string, expectedSha256: string): Promise<ExtractReferencesResponse> {
+        const response = await this.request(
+            'process/extract-references-regex',
+            { method: 'POST' },
+            { inputPath: getRelativePath(inputUrl), expectedSha256 },
+            Math.max(this.connection.timeoutMs, 120_000),
+        );
+
+        await this.ensureSuccess(response, 'regex reference extraction');
+        return parseJsonResponse(
+            response,
+            extractReferencesResponseSchema,
+            'regex reference extraction',
+        );
+    }
     async getGrobidHealth(): Promise<GrobidHealthResponse> {
         const response = await this.request('process/grobid-health');
         await this.ensureSuccess(response, 'GROBID health check');

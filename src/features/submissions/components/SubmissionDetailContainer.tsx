@@ -35,6 +35,7 @@ import RebrandPdfButton from "@/features/submissions/components/RebrandPdfButton
 import EditDoiModal from "@/features/submissions/components/EditDoiModal";
 import { SubmissionTimeline } from "@/features/submissions/components/SubmissionTimeline";
 import { BlindingVerificationPanel } from "@/features/submissions/components/BlindingVerificationPanel";
+import { ReferenceExtractionPanel } from "@/features/submissions/components/ReferenceExtractionPanel";
 import { SubmissionDecisionActions } from "@/features/submissions/components/SubmissionDecisionActions";
 
 interface SubmissionDetailContainerProps {
@@ -56,6 +57,7 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
     };
 
     const isPublished = submission.status === 'published';
+    const isReviewStage = ['submitted', 'editorAssigned', 'underReview', 'revisionRequested'].includes(submission.status);
     const hasActiveArchive = isPublished && submission.volumeNumber && submission.issueNumber;
     const publicArchiveUrl = hasActiveArchive
         ? `/archives/volume${submission.volumeNumber}/issue${submission.issueNumber}/${submission.paperId}`
@@ -137,6 +139,12 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                             </div>
 
                             <BlindingVerificationPanel submissionId={submission.id} />
+                            {isReviewStage && submission.latestVersion && (
+                                <ReferenceExtractionPanel
+                                    submissionId={submission.id}
+                                    versionId={submission.latestVersion.id}
+                                />
+                            )}
 
                             {submission.pdfUrl && (
                                 <div className="space-y-3 sm:space-y-4 pt-4 border-t border-border/30">

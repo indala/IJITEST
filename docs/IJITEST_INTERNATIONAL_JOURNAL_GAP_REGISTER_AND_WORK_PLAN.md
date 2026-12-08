@@ -1,15 +1,15 @@
-ï»¿# IJITEST International Journal Readiness â€” Gap Register and Work Plan
+# IJITEST International Journal Readiness — Gap Register and Work Plan
 
 **Prepared:** 8 December 2026  
 **Purpose:** Persistent working record for the international-journal readiness programme. Use this document as the continuity point for future discussions and implementation sessions.  
 **Audit scope:** Read-only review of the IJITEST and storage-service repositories, project documentation/task summaries, and selected public endpoints on 7 December 2026.
 
-> **Important:** This is an evidence-based working audit, not a certification, accreditation, indexing decision, or legal opinion. â€œImplementedâ€ means evidence of code/documentation was found; it does not automatically mean production-ready or externally accepted.
+> **Important:** This is an evidence-based working audit, not a certification, accreditation, indexing decision, or legal opinion. “Implemented” means evidence of code/documentation was found; it does not automatically mean production-ready or externally accepted.
 
 ## 1. Project architecture and repositories
 
-- IJITEST frontend/application repository: `E:\mohan\lab\IJITEST` â€” GitHub `indala/IJITEST`.
-- Storage/API repository: `E:\mohan\lab\storage-service` â€” GitHub `indala/storage-service`.
+- IJITEST frontend/application repository: `E:\mohan\lab\IJITEST` — GitHub `indala/IJITEST`.
+- Storage/API repository: `E:\mohan\lab\storage-service` — GitHub `indala/storage-service`.
 - IJITEST is a Next.js full-stack application using MySQL. Next.js handles the website, server-side application logic, database interactions and editorial workflows.
 - NestJS storage-service handles file storage, document conversion/processing, GROBID integration and related services.
 - Public domains: `ijitest.org`, `www.ijitest.org`; API domain: `api.ijitest.org`.
@@ -20,8 +20,8 @@
 
 | Repository | Branch | HEAD | Working tree |
 |---|---|---|---|
-| IJITEST | `main` | `3ad0cd1` â€” editorial/financial state separation and secure review/payment workflows | Clean; tracking `origin/main` |
-| storage-service | `dev` | `ac7bf69` â€” dependency/security hardening | Clean; tracking `origin/dev` |
+| IJITEST | `main` | `3ad0cd1` — editorial/financial state separation and secure review/payment workflows | Clean; tracking `origin/main` |
+| storage-service | `dev` | `ac7bf69` — dependency/security hardening | Clean; tracking `origin/dev` |
 
 These are point-in-time observations and must be rechecked before future edits.
 
@@ -32,7 +32,7 @@ These are point-in-time observations and must be rechecked before future edits.
 - `docs/IJITEST_PHASE_1_INITIAL_RESEARCH_AND_BASELINE.md`
 - `docs/IJITEST_EDITORIAL_WORKFLOW_IMPLEMENTATION_AUDIT.md`
 - `docs/IJITEST_EDITORIAL_WORKFLOW_SPECIFICATION.md`
-- `.task-summaries/` â€” nine task summaries, including Gate F, manuscript confidentiality, editorial/financial separation, author identity, payment integrity and security remediation.
+- `.task-summaries/` — nine task summaries, including Gate F, manuscript confidentiality, editorial/financial separation, author identity, payment integrity and security remediation.
 
 ### storage-service
 - `docs/indexing-standards/indexing-roadmap-and-checklist.md`
@@ -97,14 +97,14 @@ Observed public metadata:
 4. **DOI registry reconciliation:** 33 DOI values were present in OAI output: 8 under prefix `10.68139` (Crossref) and 25 under prefix `10.5281` (DataCite/Zenodo). All eight Crossref records queried returned reference-count 0. One DOI sample recorded in the storage-service DOI registry returned HTTP 404 from Crossref. This proves that registry sample is stale/invalid, not that all eight Crossref DOIs are invalid. Reconcile every DOI against its actual registration agency and public landing page.
 5. Sitemap/archive counts are not directly equivalent: the nine issue/volume pages explain part of the URL difference.
 
-### Indexing status â€” do not overclaim
+### Indexing status — do not overclaim
 - A live DOAJ API query for ISSN `3139-6887` returned zero journal records. IJITEST was not found in that query and must not be described as DOAJ-listed.
 - ISSN Portal verification was blocked by an anti-bot challenge; registration/title identity remains independently unverified.
 - Technical integrations (OAI-PMH, DOI metadata, Google Scholar tags, etc.) are not proof of acceptance or coverage by an external index.
 - DOAJ eligibility must be checked against current official criteria and evidence: publication history, qualifying research-article count, open-access licensing, peer-review practice, editorial governance and other requirements.
 - PubMed/PMC readiness or acceptance must not be claimed without confirming scope eligibility and actual acceptance.
 
-## 5. Critical security issue â€” highest priority
+## 5. Critical security issue — highest priority
 
 A hard-coded Crossref account password was found in tracked documentation in the public `indala/storage-service` repository:
 - `docs/crossref/crossref-system-guide.md`
@@ -150,7 +150,7 @@ NestJS:
 - Reference output must be tied to the exact manuscript version and extraction run used for publication.
 
 ### Target workflow
-`Formally accepted manuscript â†’ approved private extraction â†’ editor verification/correction/exclusion â†’ immutable approved reference snapshot â†’ JATS <ref-list> â†’ Crossref citation_list / deposit â†’ public article metadata`
+`Formally accepted manuscript ? approved private extraction ? editor verification/correction/exclusion ? immutable approved reference snapshot ? JATS <ref-list> ? Crossref citation_list / deposit ? public article metadata`
 
 Required controls:
 - Enforce formal acceptance server-side before extraction.
@@ -174,9 +174,9 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 7. **Publication frequency:** monthly schedule is stated; reconcile against actual issue publication history.
 8. **Publisher/ISSN identity:** verify official ISSN record, title, publisher identity and complete contact details.
 9. **Accessibility:** no completed WCAG 2.2 audit was found. Audit public pages and authenticated author/editor/reviewer/finance workflows.
-10. **Indexing roadmap:** separate implemented metadata/harvesting integrations from externally confirmed indexing/listing. A dossier or â€œreadyâ€ label is not acceptance evidence.
+10. **Indexing roadmap:** separate implemented metadata/harvesting integrations from externally confirmed indexing/listing. A dossier or “ready” label is not acceptance evidence.
 
-## 8. Project invariants â€” preserve these
+## 8. Project invariants — preserve these
 
 - Double-blind peer review.
 - Editorial decisions, finance state and publication state remain separate.
@@ -193,7 +193,7 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 
 ## 9. Prioritized implementation programme
 
-### Gate 0 â€” Security and confidentiality (urgent)
+### Gate 0 — Security and confidentiality (urgent)
 - [ ] Rotate exposed Crossref credential and review account activity.
 - [ ] Remove credential literals from docs and verify all repository history/branches.
 - [ ] Coordinate approved Git history cleanup after credential invalidation.
@@ -202,14 +202,14 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 - [ ] Verify private GROBID production configuration and access controls.
 - [ ] Complete authenticated browser tests for author, reviewer, editor and admin/finance roles; verify private file and payment boundaries.
 
-### Gate 1 â€” Editorial workflow certification
-- [ ] End-to-end test: submission â†’ assignment â†’ review â†’ revision â†’ decision â†’ acceptance â†’ APC â†’ production â†’ publication.
+### Gate 1 — Editorial workflow certification
+- [ ] End-to-end test: submission ? assignment ? review ? revision ? decision ? acceptance ? APC ? production ? publication.
 - [ ] Verify two independent reviewers for research articles according to journal policy.
 - [ ] Verify conflict-of-interest declarations, editor recusal and reviewer replacement audit.
 - [ ] Define and test corrections, retractions, expressions of concern, complaints and appeals.
 - [ ] Reconcile production migrations against actual deployed schema.
 
-### Gate 2 â€” DOI and reference integrity
+### Gate 2 — DOI and reference integrity
 - [ ] Reconcile all 33 live DOI values against Crossref/DataCite and article landing pages.
 - [ ] Establish canonical DOI registration policy and fix stale DOI registry.
 - [ ] Complete editor-reviewed reference extraction/approval workflow.
@@ -218,7 +218,7 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 - [ ] Validate JATS against the selected official schema/version.
 - [ ] Verify Crossref/DataCite metadata against public article pages.
 
-### Gate 3 â€” Publication interoperability
+### Gate 3 — Publication interoperability
 - [ ] Select JATS version and align namespace, schema location, DTD/schema declaration and output.
 - [ ] Validate OAI-PMH 2.0 Identify, ListMetadataFormats, ListRecords, GetRecord and error behavior.
 - [ ] Test resumption tokens, incremental harvests, datestamps and deleted-record behavior.
@@ -226,7 +226,7 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 - [ ] Check Google Scholar crawlability, canonical URLs, sitemap/robots and structured metadata.
 - [ ] Add automated publication metadata quality checks to release workflow.
 
-### Gate 4 â€” Governance and journal policies
+### Gate 4 — Governance and journal policies
 - [ ] Update policies to Transparency Principles v5.0.
 - [ ] Verify editorial board identities, affiliations, consent and conflicts.
 - [ ] Publish operational complaints, appeals, COI and recusal procedures.
@@ -236,7 +236,7 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 - [ ] Verify publisher identity, ISSN record and contact information.
 - [ ] Reconcile stated publication frequency with actual publication history.
 
-### Gate 5 â€” Indexing readiness and evidence
+### Gate 5 — Indexing readiness and evidence
 - [ ] Verify ISSN record and journal identity.
 - [ ] Build DOAJ application evidence only after current criteria are met.
 - [ ] Track each index as: technical integration, application submitted, under review, accepted/listed, or rejected.
@@ -244,7 +244,7 @@ Policies reviewed in `src/features/policies/policy-data.tsx` and related public 
 - [ ] Evaluate PubMed/PMC only if the journal's scope and eligibility justify an application.
 - [ ] Never represent an application dossier or technical endpoint as external acceptance.
 
-### Gate 6 â€” International author and reader experience
+### Gate 6 — International author and reader experience
 - [ ] WCAG 2.2 accessibility audit and remediation.
 - [ ] Mobile usability and low-bandwidth performance.
 - [ ] Unicode and international names/affiliations support.
@@ -320,3 +320,173 @@ This section records the user's clarification and supersedes any earlier assumpt
 - Build a version-linked JavaScript text-extraction + regex candidate pipeline for review-stage/internal use.
 - Build the editor verification UI and immutable approval snapshot.
 - Integrate GROBID demo only into the post-acceptance publishing workflow, after its terms and confidentiality conditions are checked.
+
+
+## 13. Code-level review-stage reference extraction and reviewer PDF audit (8 Dec 2026)
+
+### Confirmed repository branch state
+- IJITEST workspace: `E:\\mohan\\lab\\IJITEST`, branch `dev`, HEAD `a06f173`; working tree was clean at the start of this audit.
+- storage-service workspace: `E:\\mohan\\lab\\storage-service`, branch `dev`, HEAD `ac7bf69`; working tree was clean at the start of this audit.
+- Both repositories have local `main` branches. Do not switch to them. All subsequent work must remain on `dev`.
+
+### Existing reviewer PDF pipeline
+- Initial and revised submissions store the original author manuscript as `mainManuscript`; the blinded source is stored separately as `blindedManuscript`.
+- `autoSyncBlindedManuscriptToReviewerPdf()` in `src/actions/submissions.ts` uses only the explicit `blindedManuscript` source. For a DOCX source it asks storage-service to convert that source to PDF; for an existing PDF it reuses the blinded PDF bytes/path.
+- It writes a separate `reviewerPdf` file record. Replacing that record deletes the previous reviewerPdf DB row; verify storage cleanup behavior before changing replacement semantics.
+- `BlindingVerificationPanel` in `src/features/submissions/components/BlindingVerificationPanel.tsx` lets admin/editor generate the reviewer PDF and separately verify the blinded source, reviewer PDF and supplementary files.
+- Reviewer assignment in `src/actions/reviews.ts` requires both `blindedManuscript` and `reviewerPdf`, plus current hash-bound editorial verification for reviewer-visible files.
+- `payment-policy.ts` allows reviewers only `reviewerPdf` and `supplementary`. The secure `/api/files/[...path]` route checks assignment status/deadline, verification snapshots, SHA-256 bytes, and the reviewerPdf's verified blinded source before serving it.
+- `features/reviews/server/review.repository.ts` already selects `reviewerPdf` for reviewer assignment listings.
+
+### Reviewer detail-page mismatch to fix before rollout
+- `features/submissions/server/submission.repository.ts` currently constructs `SubmissionUI.pdfUrl` from the publication final PDF or `pdfVersion`; it does not select `reviewerPdf`.
+- `app/(panel)/reviewer/submissions/[id]/page.tsx` uses that `pdfUrl` for both its download button and PDF viewer.
+- Since the secure file policy explicitly denies reviewer access to `pdfVersion` and permits only verified `reviewerPdf`, the reviewer detail page can point at a file the reviewer is not allowed to fetch, even though the assignment listing points at the reviewerPdf.
+- Correct the reviewer-facing projection to use the current assignment's version-linked `reviewerPdf` URL, and avoid returning unblinded `mainManuscript`/other private file metadata to reviewer clients. Keep editor/admin and public publication PDF behavior unchanged. Add regression coverage for this projection and secure URL behavior.
+
+### Existing reference extraction implementation
+- `src/actions/references.ts` currently:
+  - permits admin/editor only;
+  - resolves the requested version (or latest version);
+  - chooses `mainManuscript`, falling back to `pdfVersion`;
+  - creates a `reference_extraction_runs` row with `parserName: "grobid"`;
+  - calls storage-service `process/extract-references`;
+  - persists returned candidate metadata as `unverified`.
+- The action does not enforce formal acceptance and does not require a verified blinded reviewer PDF. This action must not remain the single generic extraction entry point for both review and publishing.
+- The schema already has version-linked `reference_extraction_runs` and `submission_references`. `sourceFileId` can identify the exact source file. The existing run parser field is a varchar, while the response validator currently hardcodes `parserName: "grobid"`.
+- The reference tables already retain raw reference text, parsed fields, confidence, warnings, verification status, source location and verification actor/time. No new schema migration appears necessary for an initial regex parser if existing columns are sufficient; confirm after parser contract design.
+- No UI currently consumes `getSubmissionVersionReferences()` or `extractSubmissionVersionReferences()`. The existing `BlindingVerificationPanel` is a natural staff workflow location, but a dedicated editor reference-review component/action is still needed.
+
+### Technical capability gap in storage-service
+- `storage-service` currently has `pdf-lib` and a custom `pdf-inspector.ts` that inspects PDF structure/text operators; it does not extract readable page text suitable for reference parsing.
+- Neither repo currently has `pdfjs-dist`, `pdf-parse` or `mammoth` installed in its local node_modules/package manifest.
+- A real text extraction library is required before regex can run on PDF bytes. Do not regex-match raw PDF binary or claim that the current pdf-inspector produces extracted text.
+- A Node-side PDF text extractor (for example PDF.js) should run in storage-service, where stored document processing already lives. The regex/heuristic parser should operate on extracted page text and preserve page/source locations. OCR is not currently provided by this path; scanned PDFs should return an explicit `scanned_no_text`/diagnostic result rather than silently using GROBID or another provider.
+
+### Recommended implementation sequence
+1. Fix reviewer detail projection to use the verified `reviewerPdf` for the exact assignment version and keep private source files out of reviewer response data.
+2. Add Node PDF text extraction in storage-service and a separate regex reference extraction service/endpoint. It must not call GROBID.
+3. Extend the storage-service client response contract to distinguish `parserName: "regex"` from `parserName: "grobid"`.
+4. Change review-stage extraction to require an admin/editor and an existing `reviewerPdf` whose current blinding check is verified and hash-bound to the verified blinded source. Use that reviewerPdf as `sourceFileId`; this means candidate references correspond to the exact PDF reviewers receive.
+5. Keep review-stage candidates unverified and version/run-linked. Do not make extraction a side effect of PDF verification or reviewer assignment; provide an explicit staff action so extraction failure cannot block blinding verification or invitations.
+6. Add editor UI to run extraction and inspect/correct/confirm/exclude candidates. The existing verification statuses are not the same as editorial approval; define the correction/approval semantics before publication integration.
+7. Keep GROBID demo processing in a separate post-acceptance publishing action only. Before uploading accepted-but-unpublished content, verify provider terms, confidentiality and retention conditions.
+8. Add unit tests for heading detection, numbered and author-date references, wrapped lines, page breaks, missing/false headings, multilingual text and scanned PDFs; add action tests for role checks, source file selection, verified-blinding guard, exact version linkage and GROBID isolation.
+
+### Audit outcome
+- No code, package, dependency, database or production changes were made during this audit.
+- Next implementation should begin on IJITEST `dev` and storage-service `dev` only. No branch switch, commit or push is authorized.
+
+
+## 14. Implementation progress — reviewer PDF and review-stage regex extraction (8 Dec 2026)
+
+### Branch and change-control
+- All implementation remained on IJITEST `dev` and storage-service `dev`.
+- No branch switch, commit, push, production deployment, production database operation or migration application occurred.
+- No schema migration was needed for the initial candidate extraction pipeline.
+
+### IJITEST implementation
+- Reviewer manuscript page now selects `reviewerPdf` from the current version for reviewer users, rather than using the publication PDF / `pdfVersion` projection. Admin/editor behavior retains the existing PDF projection.
+- Reviewers no longer see the admin PDF upload component when their reviewer PDF is missing; they see an unavailable message instead.
+- Reviewer page assignment check now uses the sanitized `reviewAssignments` projection.
+- `getSubmissionById()` now returns a reviewer-specific sanitized submission projection:
+  - removes corresponding author identity, co-authors, reviewer suggestions and author contact fields;
+  - removes unblinded `mainManuscript` and other non-reviewer-visible files from file arrays;
+  - retains only `reviewerPdf` and supplementary file records, with generic display filenames;
+  - returns only the current reviewer's active assignment and no review records.
+- `extractSubmissionVersionReferences()` is now the review-stage regex action:
+  - staff-only (admin/editor);
+  - restricted to pre-acceptance workflow statuses;
+  - requires both blinded source and reviewer PDF;
+  - requires current verified blinding checks for both files, matching URL/size snapshots, SHA-256 digest format, and reviewerPdf `sourceFileId` pointing to the blinded source;
+  - records `parserName: "regex"` and the exact reviewerPdf `sourceFileId`;
+  - sends the verified reviewerPdf hash to storage-service, which compares it against the actual bytes before parsing;
+  - persists candidates as `unverified`.
+- Added `ReferenceExtractionPanel` to admin/editor submission detail pages for pre-acceptance statuses. It can run extraction and display raw candidates, heuristic confidence, DOI/year hints, source page, parser warnings and unverified status.
+- The UI explicitly warns that candidate data is not editorially approved and must not be used for DOI deposits/publication metadata.
+- The panel currently provides extraction and inspection only. Per-reference edit/correct/confirm/exclude controls remain to be implemented. The existing status enum does not include `excluded`; decide and migrate that state explicitly rather than overloading `unmatched`.
+
+### storage-service implementation
+- Added `pdfjs-dist@5.4.624` (Node engine requirement `>=20.16.0 || >=22.3.0`) for actual PDF page text extraction.
+- Added `RegexReferenceService`:
+  - reads the stored reviewer PDF with the configured extraction size limit;
+  - validates PDF extension and magic bytes;
+  - verifies actual SHA-256 against the editorial blinding snapshot supplied by IJITEST;
+  - extracts text items per page and reconstructs ordered text lines using page coordinates;
+  - returns `scanned_no_text` when there is no text layer; it does not run OCR;
+  - passes text lines to the independent regex/heuristic parser.
+- Added `parseRegexReferences()`:
+  - recognizes explicit References/Bibliography/Works Cited/Literature Cited headings;
+  - segments numbered references and uses conservative author-year / paragraph-gap heuristics for unnumbered bibliographies;
+  - tracks source page, raw text, year and DOI/URL hints;
+  - deliberately does not invent author/title/journal metadata when the text pattern is not reliable;
+  - emits low/moderate heuristic confidence and explicit warnings requiring editorial verification.
+- Added API endpoint `POST process/extract-references-regex`, protected by the existing storage-service API-key guard and requiring both relative `inputPath` and a 64-character `expectedSha256`.
+- Existing `POST process/extract-references` remains the separate GROBID path. The review-stage endpoint does not call it.
+- Extended the shared extraction response parser contract to accept `parserName: "regex"` as well as `"grobid"`.
+
+### Validation
+- IJITEST: `npm run typecheck` passed; `npm run lint -- --no-cache` passed; `git diff --check` passed.
+- storage-service: TypeScript compile passed; Nest build passed; targeted ESLint passed; full Jest suite passed: 13 suites / 51 tests.
+- New parser tests cover numbered references, continuation lines, DOI normalization, missing bibliography heading, unnumbered author-year entries, multilingual text and stopping at an appendix.
+- New PDF service tests generate a real PDF, verify text extraction and DOI candidate output, and verify SHA-256 mismatch rejection.
+- A prior direct `pnpm exec jest` invocation without the repository's `--experimental-vm-modules` script failed on the existing ESM/Jest setup; the correct full command `node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand` passed all 13 suites.
+
+### Remaining work before calling this feature complete
+1. Add tests for the IJITEST review-stage action guard, exact source selection, hash binding, accepted-status rejection and parser isolation.
+2. [Completed in section 15] Implemented editor correction/confirmation/exclusion controls and the explicit `excluded` status migration; migration remains unapplied.
+3. Add full end-to-end testing using a representative blinded manuscript PDF from a safe test submission, including multi-column layouts, wrapped bibliography entries, page breaks and no-heading formats.
+4. Decide how to handle a bibliography without an explicit heading. Current behavior intentionally returns no candidates rather than guessing.
+5. Build a distinct publishing-stage GROBID action with a formal acceptance guard. Do not wire the public GROBID demo into the publishing action until provider terms, retention/confidentiality, data handling and any required consent are checked.
+6. Recheck reviewer access to a prior assignment when a newer submission version exists; current detail projection still resolves the latest version and the reviewer assignment check is tied to that version.
+
+### GROBID clone supplied by the user
+- User says they have cloned GROBID source code and can provide it.
+- Request the clone path or relevant README/API/configuration files when beginning publishing-stage GROBID work. Do not require or copy the entire repository if only API/deployment details are needed.
+- Never request or paste secrets, account tokens or private endpoint credentials.
+
+
+## 15. Editorial reference review controls and exclusion state (8 Dec 2026)
+
+### Additional implementation completed
+- Added an explicit `excluded` value to `submission_references.verification_status`. It is distinct from `unmatched`; excluded candidates are intentionally omitted from editorial/production consideration, while unmatched remains a matching outcome.
+- Added dev migration `drizzle/0017_reference_excluded.sql` and journal entry `0017_reference_excluded`.
+- Updated Drizzle schema enum to include `excluded`.
+- Added admin/editor server action `reviewSubmissionReference()`:
+  - verifies staff role and that the reference belongs to the specified submission;
+  - validates the requested status and year range;
+  - saves corrected title, authors, year, journal/conference, publisher, volume, issue, pages, DOI, ISBN, ISSN and URL;
+  - normalizes DOI for matching;
+  - records `verifiedByUserId` and `verifiedAt`;
+  - supports confirmed, uncertain, unmatched and excluded states.
+- Expanded `ReferenceExtractionPanel` with editable metadata fields and Confirm, Uncertain and Unmatched actions. Exclude is visibly disabled until migration 0017 is applied to the development database.
+- Confirming requires some bibliographic metadata beyond raw extracted text. Exclusion remains reversible by a later staff review decision.
+- The panel states that a confirmed candidate is still not an immutable production snapshot; a separate publishing approval/freeze step remains required.
+
+### Migration handling
+- `pnpm exec drizzle-kit check` passed.
+- Migration `0017_reference_excluded.sql` was created and journaled on IJITEST `dev`.
+- **The migration has not been applied to any database**, including development or production. Do not apply it until the migration plan is reviewed and the intended dev database is explicitly selected.
+
+### Latest validation after reference review controls
+- IJITEST: `npm run typecheck`, `npm run lint -- --no-cache`, `npm test`, `pnpm exec drizzle-kit check` and `git diff --check` passed.
+- storage-service: full Jest suite passed (13 suites / 51 tests), TypeScript compile passed, Nest build passed, targeted ESLint passed.
+- No commit or push. No production changes.
+
+### Remaining review items
+- Add automated tests for `reviewSubmissionReference()`, including unauthorized role, cross-submission reference ID, invalid year, confirmation metadata requirements, exclusion and audit actor/timestamp.
+- Add action tests for the review-stage extraction guard and hash/source binding.
+- Verify editor UI behavior with a representative test submission before applying migration to a development database.
+
+
+### 16. Reference workflow regression coverage â€” 8 Dec 2026
+
+- Extracted pure policy checks used by `src/actions/references.ts` into `src/features/submissions/lib/reference-review-policy.ts`.
+- Added regression tests for:
+  - permitted pre-acceptance statuses versus accepted/rejected/published/withdrawn;
+  - current verified blinding snapshots bound to version, URL, size and SHA-256;
+  - invalid submission/reference identifiers and invalid year ranges;
+  - metadata requirement before a candidate can be marked confirmed;
+  - uncertain, unmatched and excluded decisions without invented metadata.
+- These tests cover the policy functions used by the actions; they are not a substitute for database-backed server-action tests. Remaining work: test staff authorization, cross-submission reference ownership, persisted audit actor/time, storage-service invocation and proof that GROBID is not called by the review action.
+- Test command was added to the package test script. Validation completed: full IJITEST unit suite passed (114 tests), TypeScript typecheck passed, and targeted ESLint passed. The new policy tests are included in the 114-test suite.

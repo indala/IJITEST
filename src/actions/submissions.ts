@@ -69,6 +69,37 @@ function stripFinanceDataForEditorialRoles(data: SubmissionUI): SubmissionUI {
         })),
     };
 }
+function stripReviewerIdentityData(data: SubmissionUI): SubmissionUI {
+    const reviewerFiles = (files: SubmissionUI["allFiles"]) => files
+        .filter((file) => ["reviewerPdf", "supplementary"].includes(file.fileType))
+        .map((file) => ({
+            ...file,
+            originalName: file.fileType === "reviewerPdf" ? "reviewer-manuscript.pdf" : "supplementary-file",
+        }));
+
+    return {
+        ...data,
+        correspondingAuthorId: "",
+        correspondingAuthor: undefined,
+        authors: [],
+        coAuthors: [],
+        reviewerSuggestions: [],
+        authorName: "Anonymous Author",
+        authorEmail: "",
+        filePath: "",
+        payment: null,
+        allFiles: reviewerFiles(data.allFiles),
+        latestVersion: data.latestVersion
+            ? { ...data.latestVersion, files: reviewerFiles(data.latestVersion.files) }
+            : undefined,
+        versions: data.versions.map((version) => ({
+            ...version,
+            files: reviewerFiles(version.files),
+        })),
+        reviewAssignments: [],
+        allReviews: [],
+    };
+}
 
 export async function getSubmissionById(id: number): Promise<ActionResponse<SubmissionUI>> {
     try {
@@ -83,15 +114,25 @@ export async function getSubmissionById(id: number): Promise<ActionResponse<Subm
             return { success: false, error: "Unauthorized access" };
         }
         if (session.user.role === 'reviewer') {
-            const isAssigned = data.reviewAssignments.some(ra =>
-                ra.reviewerId === session.user.id && ra.versionId === data.latestVersion?.id && canReviewerAccessAssignment(ra.status, ra.deadline)
+            const reviewerAssignments = data.reviewAssignments.filter((assignment) =>
+                assignment.reviewerId === session.user.id
+                && assignment.versionId === data.latestVersion?.id
+                && canReviewerAccessAssignment(assignment.status, assignment.deadline)
             );
-            if (!isAssigned) {
+            if (reviewerAssignments.length === 0) {
                 return { success: false, error: "Unauthorized access: You are not assigned to this manuscript." };
             }
+            const reviewerData = stripReviewerIdentityData(data);
+            return {
+                success: true,
+                data: {
+                    ...reviewerData,
+                    reviewAssignments: reviewerAssignments,
+                },
+            };
         }
 
-        const responseData = ["editor", "reviewer"].includes(session.user.role)
+        const responseData = session.user.role === "editor"
             ? stripFinanceDataForEditorialRoles(data)
             : data;
         return { success: true, data: responseData };
