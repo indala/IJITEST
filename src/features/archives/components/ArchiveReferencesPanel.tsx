@@ -71,7 +71,9 @@ export function ArchiveReferencesPanel({
                         <BookOpen className="w-4 h-4 text-primary" /> References
                     </h2>
                     <p className="text-caption text-muted-foreground m-0 mt-1">
-                        Bibliography extracted from the published PDF. Entries are not independently verified.
+                        {canManageReferences
+                            ? "Bibliography extracted from the published PDF. Entries are not independently verified."
+                            : "References cited in the published article."}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +102,7 @@ export function ArchiveReferencesPanel({
                 )}
             </div>
 
-            {run && (
+            {canManageReferences && run && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">{runStatusLabel(run)}</span>
                     <span>{run.referenceCount} candidate(s)</span>
@@ -109,7 +111,7 @@ export function ArchiveReferencesPanel({
                 </div>
             )}
 
-            {(errorMessage || (run?.status === "failed" && run.errorMessage)) && (
+            {canManageReferences && (errorMessage || (run?.status === "failed" && run.errorMessage)) && (
                 <div className="rounded-lg border border-rose-300/70 bg-rose-50/80 p-3 text-xs text-rose-900">
                     <div className="mb-1 flex items-center gap-2 font-semibold">
                         <ShieldAlert className="h-3.5 w-3.5" /> Extraction error
@@ -118,7 +120,7 @@ export function ArchiveReferencesPanel({
                 </div>
             )}
 
-            {run?.warnings && run.warnings.length > 0 && (
+            {canManageReferences && run?.warnings && run.warnings.length > 0 && (
                 <div className="rounded-lg border border-amber-300/60 bg-amber-50/70 p-3 text-xs text-amber-900">
                     <div className="mb-1 flex items-center gap-2 font-semibold">
                         <ShieldAlert className="h-3.5 w-3.5" /> Extraction notes
@@ -135,9 +137,47 @@ export function ArchiveReferencesPanel({
                         <li key={reference.id} className="pl-1">
                             <p className="m-0 whitespace-pre-wrap text-foreground">{reference.rawText}</p>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                <span className="rounded bg-muted px-2 py-0.5">{reference.verificationStatus === "confirmed" ? "Editorially verified" : reference.verificationStatus === "uncertain" ? "Editorially uncertain" : reference.verificationStatus === "unmatched" ? "Unmatched" : "Unverified extraction"}</span>
-                                {reference.sourceLocation && <span>{reference.sourceLocation}</span>}
-                                {reference.doi && <a className="text-primary hover:underline" href={`https://doi.org/${encodeURIComponent(reference.doi.replace(/^doi:/i, ""))}`} target="_blank" rel="noopener noreferrer">DOI</a>}
+                                {canManageReferences && (
+                                    <>
+                                        <span className="rounded bg-muted px-2 py-0.5">{reference.verificationStatus === "confirmed" ? "Editorially verified" : reference.verificationStatus === "uncertain" ? "Editorially uncertain" : reference.verificationStatus === "unmatched" ? "Unmatched" : "Unverified extraction"}</span>
+                                        {reference.sourceLocation && <span>{reference.sourceLocation}</span>}
+                                    </>
+                                )}
+                                {reference.doi && (
+                                    <a
+                                        className="text-primary hover:underline"
+                                        href={`https://doi.org/${encodeURI(reference.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:/i, "").trim())}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        DOI
+                                    </a>
+                                )}
+                                {(() => {
+                                    const query = [reference.title, reference.rawText].find((v) => v && v.trim()) ?? "";
+                                    if (!query.trim()) return null;
+                                    const compactQuery = query.replace(/\s+/g, " ").trim().slice(0, 180);
+                                    return (
+                                        <>
+                                            <a
+                                                className="text-primary hover:underline"
+                                                href={`https://scholar.google.com/scholar?q=${encodeURIComponent(compactQuery)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                Google Scholar
+                                            </a>
+                                            <a
+                                                className="text-primary hover:underline"
+                                                href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(compactQuery)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                Semantic Scholar
+                                            </a>
+                                        </>
+                                    );
+                                })()}
                             </div>
                         </li>
                     ))}
@@ -145,7 +185,9 @@ export function ArchiveReferencesPanel({
             ) : (
                 <div className="rounded-xl border border-dashed border-border p-5 text-center">
                     <p className="m-0 text-sm font-semibold text-foreground">
-                        {completed ? "No bibliography entries were detected." : run?.status === "scanned_no_text" ? "This PDF has no extractable text." : run?.status === "failed" ? "The last extraction attempt failed." : "No references have been stored for this article yet."}
+                        {canManageReferences
+                            ? (completed ? "No bibliography entries were detected." : run?.status === "scanned_no_text" ? "This PDF has no extractable text." : run?.status === "failed" ? "The last extraction attempt failed." : "No references have been stored for this article yet.")
+                            : "No references are available for this article yet."}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                         {canManageReferences
@@ -155,9 +197,11 @@ export function ArchiveReferencesPanel({
                 </div>
             )}
 
-            <p className="m-0 border-t border-border/50 pt-3 text-[11px] leading-5 text-muted-foreground">
-                Automated extraction can miss entries or split citations incorrectly. IJITEST does not treat these candidates as verified references until an editor checks them against the published article.
-            </p>
+            {canManageReferences && (
+                <p className="m-0 border-t border-border/50 pt-3 text-[11px] leading-5 text-muted-foreground">
+                    Automated extraction can miss entries or split citations incorrectly. IJITEST does not treat these candidates as verified references until an editor checks them against the published article.
+                </p>
+            )}
         </section>
     );
 }
