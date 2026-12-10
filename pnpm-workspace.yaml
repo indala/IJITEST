@@ -15,9 +15,16 @@ minimumReleaseAgeExclude:
   - '@next/swc-win32-x64-msvc@16.4.4'
   - eslint-config-next@16.4.4
   - next@16.4.4
+  - mysql2@3.26.6
+  - nodemailer@10.6.6
+  - ws@7.5.15 || 8.23.2
 overrides:
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
-  'esbuild@0.18.20': 0.25.12
-  'ws@8.21.3': 8.23.0
+  'esbuild': ^0.28.1
+  'ws@7': ^7.5.15
+  'ws@8': ^8.23.2
+  'undici@7': ^7.30.5
+  'form-data@4': ^4.0.7
+  'seroval': ^1.8.6
   'minimatch@11.0.9': 11.0.10
