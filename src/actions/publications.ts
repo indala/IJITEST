@@ -39,6 +39,7 @@ import { invalidateAuthorActionsCount } from "./notifications";
 import { createNotification } from "@/lib/notification-service";
 import { logSubmissionEvent } from "@/lib/event-log";
 import { isCrossrefWorkForDoi } from "@/lib/crossref-status";
+import { tryAutoDepositToZenodo } from "./doi-registration";
 import { getServerSession } from "@/lib/auth";
 import { headers } from "next/headers";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -1233,6 +1234,10 @@ export async function updatePublicationDoi(
             description: finalDoi ? `Official DOI assigned / updated: ${finalDoi}` : 'DOI removed from paper.',
             metadata: finalDoi ? { doi: finalDoi } : {}
         });
+
+        if (resolvedProvider === 'crossref' && newRegStatus === 'registered') {
+            await tryAutoDepositToZenodo(submissionId);
+        }
 
         purgePublicationRoutes(issue.volumeNumber, issue.issueNumber, sub.paperId);
         revalidatePath(`/admin/submissions/${submissionId}`);

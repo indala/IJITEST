@@ -76,17 +76,19 @@ export function ArchiveReferencesPanel({
                             : "References cited in the published article."}
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                        Google Scholar <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <a href={`https://search.crossref.org/search/works?q=${encodeURIComponent(paperDoi || paperTitle)}&from_ui=yes`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                        Crossref <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <a href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                        Semantic Scholar <ExternalLink className="h-3 w-3" />
-                    </a>
-                </div>
+                {canManageReferences && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                            Google Scholar <ExternalLink className="h-3 w-3" />
+                        </a>
+                        <a href={`https://search.crossref.org/search/works?q=${encodeURIComponent(paperDoi || paperTitle)}&from_ui=yes`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                            Crossref <ExternalLink className="h-3 w-3" />
+                        </a>
+                        <a href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                            Semantic Scholar <ExternalLink className="h-3 w-3" />
+                        </a>
+                    </div>
+                )}
                 {canManageReferences && (
                     <button
                         type="button"
@@ -136,49 +138,47 @@ export function ArchiveReferencesPanel({
                     {references.map((reference) => (
                         <li key={reference.id} className="pl-1">
                             <p className="m-0 whitespace-pre-wrap text-foreground">{reference.rawText}</p>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                {canManageReferences && (
-                                    <>
-                                        <span className="rounded bg-muted px-2 py-0.5">{reference.verificationStatus === "confirmed" ? "Editorially verified" : reference.verificationStatus === "uncertain" ? "Editorially uncertain" : reference.verificationStatus === "unmatched" ? "Unmatched" : "Unverified extraction"}</span>
-                                        {reference.sourceLocation && <span>{reference.sourceLocation}</span>}
-                                    </>
-                                )}
-                                {reference.doi && (
-                                    <a
-                                        className="text-primary hover:underline"
-                                        href={`https://doi.org/${encodeURI(reference.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:/i, "").trim())}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    >
-                                        DOI
-                                    </a>
-                                )}
-                                {(() => {
-                                    const query = [reference.title, reference.rawText].find((v) => v && v.trim()) ?? "";
-                                    if (!query.trim()) return null;
-                                    const compactQuery = query.replace(/\s+/g, " ").trim().slice(0, 180);
-                                    return (
-                                        <>
-                                            <a
-                                                className="text-primary hover:underline"
-                                                href={`https://scholar.google.com/scholar?q=${encodeURIComponent(compactQuery)}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                            >
-                                                Google Scholar
-                                            </a>
-                                            <a
-                                                className="text-primary hover:underline"
-                                                href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(compactQuery)}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                            >
-                                                Semantic Scholar
-                                            </a>
-                                        </>
-                                    );
-                                })()}
-                            </div>
+                            {canManageReferences && (
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                    <span className="rounded bg-muted px-2 py-0.5">{reference.verificationStatus === "confirmed" ? "Editorially verified" : reference.verificationStatus === "uncertain" ? "Editorially uncertain" : reference.verificationStatus === "unmatched" ? "Unmatched" : "Unverified extraction"}</span>
+                                    {reference.sourceLocation && <span>{reference.sourceLocation}</span>}
+                                    {reference.doi && (
+                                        <a
+                                            className="text-primary hover:underline"
+                                            href={`https://doi.org/${encodeURI(reference.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:/i, "").trim())}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >
+                                            DOI
+                                        </a>
+                                    )}
+                                    {(() => {
+                                        const query = [reference.title, reference.rawText].find((v) => v && v.trim()) ?? "";
+                                        if (!query.trim()) return null;
+                                        const compactQuery = query.replace(/\s+/g, " ").trim().slice(0, 180);
+                                        return (
+                                            <>
+                                                <a
+                                                    className="text-primary hover:underline"
+                                                    href={`https://scholar.google.com/scholar?q=${encodeURIComponent(compactQuery)}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    Google Scholar
+                                                </a>
+                                                <a
+                                                    className="text-primary hover:underline"
+                                                    href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(compactQuery)}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    Semantic Scholar
+                                                </a>
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ol>

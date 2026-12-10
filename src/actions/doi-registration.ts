@@ -382,6 +382,11 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
                         console.error("PDF rebranding error:", e);
                     }
 
+                    const zenodoAuto = await tryAutoDepositToZenodo(submissionId);
+                    const zenodoNote = zenodoAuto?.zenodoDoi
+                        ? ` Zenodo deposit linked (DOI: ${zenodoAuto.zenodoDoi}).`
+                        : "";
+
                     revalidatePath('/admin/publications');
                     revalidatePath('/admin/submissions');
                     revalidatePath(`/admin/submissions/${submissionId}`);
@@ -389,7 +394,7 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
 
                     return actionSuccess({
                         status: 'registered',
-                        message: `DOI ${pub.doi} is verified and live in the Crossref global registry!`,
+                        message: `DOI ${pub.doi} is verified and live in the Crossref global registry!${zenodoNote}`,
                         ...(pub.doiRegistrationBatchId ? { batchId: pub.doiRegistrationBatchId } : {}),
                     });
                 }
@@ -476,6 +481,11 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
                             console.error("PDF rebranding error:", e);
                         }
 
+                        const zenodoAuto = await tryAutoDepositToZenodo(submissionId);
+                        const zenodoNote = zenodoAuto?.zenodoDoi
+                            ? ` Zenodo deposit linked (DOI: ${zenodoAuto.zenodoDoi}).`
+                            : "";
+
                         revalidatePath('/admin/publications');
                         revalidatePath('/admin/submissions');
                         revalidatePath(`/admin/submissions/${submissionId}`);
@@ -483,7 +493,7 @@ export async function checkCrossrefBatchStatus(submissionId: number): Promise<Ac
 
                         return actionSuccess({
                             status: 'registered',
-                            message: `Crossref processed batch ${pub.doiRegistrationBatchId} successfully!`,
+                            message: `Crossref processed batch ${pub.doiRegistrationBatchId} successfully!${zenodoNote}`,
                             ...(pub.doiRegistrationBatchId ? { batchId: pub.doiRegistrationBatchId } : {}),
                         });
                     }
@@ -547,6 +557,8 @@ export async function markCrossrefAsRegistered(submissionId: number): Promise<Ac
             console.error("Rebranding failed:", err);
         }
 
+        await tryAutoDepositToZenodo(submissionId);
+
         revalidatePath('/admin/publications');
         revalidatePath('/admin/submissions');
         revalidatePath(`/admin/submissions/${submissionId}`);
@@ -562,6 +574,51 @@ export async function markCrossrefAsRegistered(submissionId: number): Promise<Ac
 // ---------------------------------------------------------------------------
 // 2. Zenodo Post-Publication Deposit
 // ---------------------------------------------------------------------------
+
+/**
+ * Best-effort automatic Zenodo deposit triggered once a Crossref DOI is
+ * confirmed/registered on a published paper. Never throws or blocks the caller.
+ */
+export async function tryAutoDepositToZenodo(
+    submissionId: number,
+): Promise<{ zenodoDoi?: string; error?: string } | null> {
+    try {
+        const [pub] = await db.select({
+            doiProvider: publications.doiProvider,
+            doiRegistrationStatus: publications.doiRegistrationStatus,
+            finalPdfUrl: publications.finalPdfUrl,
+            zenodoStatus: publications.zenodoStatus,
+            zenodoRecordId: publications.zenodoRecordId,
+            zenodoDoi: publications.zenodoDoi,
+        })
+            .from(publications)
+            .where(eq(publications.submissionId, submissionId))
+            .limit(1);
+
+        if (!pub) return null;
+        if (pub.doiProvider !== 'crossref' || pub.doiRegistrationStatus !== 'registered') return null;
+        if (!pub.finalPdfUrl) return null;
+        if (pub.zenodoStatus === 'published' && pub.zenodoDoi) {
+            return { zenodoDoi: pub.zenodoDoi };
+        }
+        if (pub.zenodoStatus === 'pending' || pub.zenodoRecordId) {
+            return null;
+        }
+
+        const res = await depositToZenodo(submissionId);
+        if (res.success && res.data) {
+            return { zenodoDoi: res.data.zenodoDoi };
+        }
+        if (!res.success) {
+            console.warn(`[Auto Zenodo Deposit] Skipped/failed for submission ${submissionId}:`, res.error);
+            return { error: res.error };
+        }
+        return null;
+    } catch (err) {
+        console.warn(`[Auto Zenodo Deposit] Unexpected error for submission ${submissionId}:`, err);
+        return { error: err instanceof Error ? err.message : "Unknown error" };
+    }
+}
 
 /**
  * Zenodo Post-Publication Deposit Server Action
