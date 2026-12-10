@@ -36,6 +36,6 @@ test("does not emit arbitrary XML element names as executable HTML", () => {
     const unsafeXml = xml.replace("<p>Text with", "<p><script>alert(1)</script>Text with");
     const html = renderToStaticMarkup(<JatsArticleContent xml={unsafeXml} />);
 
-    assert.doesNotMatch(html, /<script>/);
+    assert.equal(html.toLowerCase().includes("<script"), false);
     assert.match(html, /alert\(1\)/);
 });
