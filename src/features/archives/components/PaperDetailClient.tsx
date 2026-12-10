@@ -212,6 +212,24 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                         </div>
                     </header>
 
+                    {mode === "archive" && (
+                        <nav aria-label="Article sections" className="flex items-center gap-1 border-b border-border/70">
+                            <a
+                                href="#abstract"
+                                aria-current="location"
+                                className="inline-flex items-center gap-2 border-b-2 border-primary px-4 py-3 text-sm font-semibold text-primary"
+                            >
+                                <FileText className="h-4 w-4" /> Article
+                            </a>
+                            <a
+                                href="#references"
+                                className="inline-flex items-center gap-2 border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+                            >
+                                <BookOpen className="h-4 w-4" /> References
+                            </a>
+                        </nav>
+                    )}
+
                     {/* Abstract Section */}
                     <div id="abstract" aria-labelledby="abstract-heading" className="bg-card p-5 sm:p-7 rounded-2xl border border-border/70 relative group space-y-4">
                         {!approvedJatsXml && (
