@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
     payments,
@@ -77,7 +77,7 @@ export async function listAcceptedUnpaidPapers(): Promise<UnpaidPaperRow[]> {
         })
         .from(submissions)
         .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-        .innerJoin(userProfiles, eq(users.id, userProfiles.userId))
+        .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
         .innerJoin(latestVersions, eq(submissions.id, latestVersions.submissionId))
         .innerJoin(
             submissionVersions,
@@ -89,7 +89,7 @@ export async function listAcceptedUnpaidPapers(): Promise<UnpaidPaperRow[]> {
         .leftJoin(payments, eq(submissions.id, payments.submissionId))
         .where(
             and(
-                inArray(submissions.status, ["accepted", "published"]),
+                eq(submissions.status, "accepted"),
                 or(
                     isNull(payments.id),
                     eq(payments.status, "pending"),
@@ -103,7 +103,7 @@ export async function listAcceptedUnpaidPapers(): Promise<UnpaidPaperRow[]> {
         id: r.id,
         paperId: r.paperId,
         title: r.title,
-        authorName: r.authorName,
+        authorName: r.authorName || "Author",
         authorEmail: r.authorEmail,
         hasPaymentRequest: Boolean(r.paymentId),
         existingAmount: r.paymentAmount,
