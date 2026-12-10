@@ -22,7 +22,7 @@ import {
     normalizePaperId,
     normalizeTrackingEmail,
 } from "@/lib/tracking-verification";
-import { canAccessOwnPayment, canManageFinance, canManuallySettlePayment, canTransitionPaymentStatus, isApcEligibleSubmissionStatus } from "@/lib/payment-policy";
+import { canAccessOwnPayment, canManageFinance, canManuallySettlePayment, canTransitionPaymentStatus, isApcEligibleSubmissionStatus, isPaymentPortalEligibleSubmissionStatus } from "@/lib/payment-policy";
 import { sendPaymentReceiptEmail } from "@/lib/payment-receipt";
 import {
     listAcceptedUnpaidPapers,
@@ -244,14 +244,23 @@ export async function initializePayment(submissionId: number, amount: number, cu
             })
             .from(submissions)
             .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-            .innerJoin(userProfiles, eq(users.id, userProfiles.userId))
+            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
             .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
             .where(eq(submissions.id, submissionId))
             .orderBy(desc(submissionVersions.versionNumber))
             .limit(1);
 
+        if (!sub) {
+            updateTag(CACHE_TAGS.SUBMISSION(submissionId));
+            updateTag(CACHE_TAGS.SUBMISSIONS);
+            revalidatePath('/admin/payments');
+            revalidatePath(`/admin/submissions/${submissionId}`);
+            return { success: false, error: "Payment request was saved, but corresponding author details could not be loaded." };
+        }
+
         let paymentUrl = '';
-        if (sub && sub.authorEmail) {
+        let emailSent = false;
+        if (sub.authorEmail) {
             const emailData = await emailTemplates.paymentRequestReminder(
                 sub.authorName || 'Author',
                 sub.title || 'Manuscript',
@@ -263,30 +272,39 @@ export async function initializePayment(submissionId: number, amount: number, cu
             );
             paymentUrl = emailData.paymentUrl;
 
-            sendEmailWithRetry({
+            const delivery = await sendEmailWithRetry({
                 to: sub.authorEmail,
                 subject: emailData.subject,
                 html: emailData.html
-            }, `payment-req-${submissionId}-${Date.now()}`).catch(e => console.error("Payment email dispatch failed:", e));
-
-            await createNotification({
-                userId: sub.correspondingAuthorId,
-                createdByUserId: session.user.id,
-                type: "payment_pending",
-                priority: "high",
-                message: isResend
-                    ? `⚠️ Reminder: Article processing charge of ${amount} ${currency} is pending for manuscript ${sub.paperId}.`
-                    : `Publication fee payment of ${amount} ${currency} is pending for manuscript ${sub.paperId}.`,
-                actionLink: `/author/submissions/${submissionId}`,
-                metadata: { submissionId, paperId: sub.paperId }
-            });
-            await invalidateAuthorActionsCount(sub.correspondingAuthorId);
+            }, `payment-req-${submissionId}-${Date.now()}`);
+            emailSent = delivery.success;
         }
+
+        await createNotification({
+            userId: sub.correspondingAuthorId,
+            createdByUserId: session.user.id,
+            type: "payment_pending",
+            priority: "high",
+            message: isResend
+                ? `⚠️ Reminder: Article processing charge of ${amount} ${currency} is pending for manuscript ${sub.paperId}.`
+                : `Publication fee payment of ${amount} ${currency} is pending for manuscript ${sub.paperId}.`,
+            actionLink: `/author/submissions/${submissionId}`,
+            metadata: { submissionId, paperId: sub.paperId }
+        });
+        await invalidateAuthorActionsCount(sub.correspondingAuthorId);
 
         updateTag(CACHE_TAGS.SUBMISSION(submissionId));
         updateTag(CACHE_TAGS.SUBMISSIONS);
         revalidatePath('/admin/payments');
         revalidatePath(`/admin/submissions/${submissionId}`);
+
+        if (!sub.authorEmail) {
+            return { success: false, error: "Payment request was saved, but the corresponding author email is unavailable." };
+        }
+        if (!emailSent) {
+            return { success: false, error: "Payment request was saved, but the email could not be sent. Please use Resend Payment Request after checking the SMTP configuration." };
+        }
+
         return actionSuccess({
             isResend,
             message: isResend
@@ -323,7 +341,7 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
             .from(payments)
             .innerJoin(submissions, eq(payments.submissionId, submissions.id))
             .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-            .innerJoin(userProfiles, eq(users.id, userProfiles.userId))
+            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
             .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
             .where(eq(payments.id, paymentId))
             .orderBy(desc(submissionVersions.versionNumber))
@@ -347,11 +365,11 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
             true // isResend
         );
 
-        sendEmailWithRetry({
+        const delivery = await sendEmailWithRetry({
             to: payment.authorEmail,
             subject: emailData.subject,
             html: emailData.html
-        }, `payment-resend-${paymentId}-${Date.now()}`).catch(e => console.error("Payment resend email failed:", e));
+        }, `payment-resend-${paymentId}-${Date.now()}`);
 
         await createNotification({
             userId: payment.correspondingAuthorId,
@@ -365,6 +383,10 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
 
         revalidatePath('/admin/payments');
         revalidatePath(`/admin/submissions/${payment.submissionId}`);
+
+        if (!delivery.success) {
+            return { success: false, error: "Payment request remains pending, but the reminder email could not be sent. Please check SMTP configuration and retry." };
+        }
 
         return actionSuccess({
             message: `Payment request link successfully resent to ${payment.authorEmail}`,
@@ -579,24 +601,24 @@ export async function requestPaymentAccessVerification(
         if (
             sub &&
             normalizeTrackingEmail(sub.authorEmail) === cleanEmail &&
-            ["accepted", "published"].includes(sub.status)
+            isPaymentPortalEligibleSubmissionStatus(sub.status)
         ) {
             const { code } = await issueTrackingVerification(sub.paperId, cleanEmail, "payment");
-            try {
-                await sendEmailWithRetry({
-                    to: sub.authorEmail,
-                    subject: "[IJITEST] Payment Portal Verification Code (" + sub.paperId + ")",
-                    html:
-                        "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:20px;'>" +
-                        "<h2>IJITEST Payment Portal Verification</h2>" +
-                        "<p>Dear " + escapeHtml(sub.authorName || "Author") + ",</p>" +
-                        "<p>Use this one-time code to access the payment portal for manuscript <strong>" + escapeHtml(sub.paperId) + "</strong>.</p>" +
-                        "<p style='font-size:26px;font-weight:bold;letter-spacing:6px;'>" + code + "</p>" +
-                        "<p>This code expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>" +
-                        "</div>",
-                }, "payment-access-code-" + sub.paperId);
-            } catch (mailError) {
-                console.error("Failed to send payment verification code:", mailError);
+            const delivery = await sendEmailWithRetry({
+                to: sub.authorEmail,
+                subject: "[IJITEST] Payment Portal Verification Code (" + sub.paperId + ")",
+                html:
+                    "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:20px;'>" +
+                    "<h2>IJITEST Payment Portal Verification</h2>" +
+                    "<p>Dear " + escapeHtml(sub.authorName || "Author") + ",</p>" +
+                    "<p>Use this one-time code to access the payment portal for manuscript <strong>" + escapeHtml(sub.paperId) + "</strong>.</p>" +
+                    "<p style='font-size:26px;font-weight:bold;letter-spacing:6px;'>" + code + "</p>" +
+                    "<p>This code expires in 15 minutes and can be used once. If you did not request it, ignore this email.</p>" +
+                    "</div>",
+            }, "payment-access-code-" + sub.paperId);
+
+            if (!delivery.success) {
+                return { success: false, error: "Unable to send the verification email right now. Please try again later." };
             }
         }
 
@@ -650,7 +672,7 @@ export async function verifyPaymentAccess(
             })
             .from(submissions)
             .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-            .innerJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
+            .leftJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
             .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
             .where(eq(submissions.paperId, cleanPaperId))
             .orderBy(desc(submissionVersions.versionNumber))
@@ -660,7 +682,7 @@ export async function verifyPaymentAccess(
             return { success: false, error: "Unable to verify payment portal credentials." };
         }
 
-        if (!["accepted", "published"].includes(sub.status)) {
+        if (!isPaymentPortalEligibleSubmissionStatus(sub.status)) {
             return {
                 success: false,
                 error: "APC payment is only available after formal editorial acceptance.",
@@ -758,7 +780,7 @@ export async function getPaymentPageContext(
             })
             .from(submissions)
             .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-            .innerJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
+            .leftJoin(userProfiles, eq(submissions.correspondingAuthorId, userProfiles.userId))
             .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
             .where(eq(submissions.paperId, cleanPaperId))
             .orderBy(desc(submissionVersions.versionNumber))

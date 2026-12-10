@@ -51,7 +51,7 @@ export async function sendPaymentReceiptEmail(paymentId: number): Promise<Action
             paymentMethod: row.payment.provider ? `${row.payment.provider} Gateway` : "Manual Payment",
         });
 
-        await sendEmailWithRetry({
+        const delivery = await sendEmailWithRetry({
             to: row.authorUser.email,
             subject: `Tax Invoice & APC Receipt - ${row.submission.paperId}`,
             html: `<p>Dear ${row.authorProfile?.fullName || "Author"},</p>
@@ -66,7 +66,11 @@ export async function sendPaymentReceiptEmail(paymentId: number): Promise<Action
             }],
         }, `receipt-email-payment-${paymentId}`);
 
-        return actionSuccess(undefined, "Receipt emailed successfully");
+        if (!delivery.success) {
+            return { success: false, error: "Receipt was generated, but the email could not be sent. Please retry after checking SMTP configuration." };
+        }
+
+        return actionSuccess(undefined, "Receipt email accepted by the mail server");
     } catch (error) {
         console.error("Payment receipt dispatch failed:", error);
         return serverError(error, "send receipt email");
