@@ -610,12 +610,12 @@ export async function tryAutoDepositToZenodo(
             return { zenodoDoi: res.data.zenodoDoi };
         }
         if (!res.success) {
-            console.warn(`[Auto Zenodo Deposit] Skipped/failed for submission ${submissionId}:`, res.error);
+            console.warn("[Auto Zenodo Deposit] Skipped/failed for submission:", { submissionId, error: res.error });
             return { error: res.error };
         }
         return null;
     } catch (err) {
-        console.warn(`[Auto Zenodo Deposit] Unexpected error for submission ${submissionId}:`, err);
+        console.warn("[Auto Zenodo Deposit] Unexpected error for submission:", { submissionId, err });
         return { error: err instanceof Error ? err.message : "Unknown error" };
     }
 }
