@@ -1251,3 +1251,29 @@ test("Archive extraction: rejects non-published submissions and never falls back
     assert.equal(noPublishedPdf.getState().runs.length, 0);
     assert.equal(noPublishedPdf.storageCalls.length, 0);
 });
+
+test("L. Legacy archive extraction: surfaces storage-service failure message and marks pending run failed", async () => {
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "published" }]]),
+        files: [{
+            id: 201,
+            versionId: 10,
+            fileType: "pdfVersion",
+            fileUrl: "/api/files/submissions/published.pdf",
+            originalName: "published.pdf",
+            fileSize: 2048,
+            contentSha256: null,
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+    harness.setExtractImpl(async () => {
+        throw new Error("Storage service download failed: 404 Not Found");
+    });
+
+    const res = await extractPublishedArchiveReferencesService(harness.deps, 1);
+    assert.equal(res.success, false);
+    assert.equal(res.error, "Storage service download failed: 404 Not Found");
+    assert.equal(harness.getState().runs[0]?.status, "failed");
+    assert.equal(harness.getState().runs[0]?.errorMessage, "Storage service download failed: 404 Not Found");
+});
