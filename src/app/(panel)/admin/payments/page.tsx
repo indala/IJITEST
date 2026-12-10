@@ -1,6 +1,6 @@
 "use client";
 
-import { CreditCard, DollarSign, CheckCircle, Clock, Search, Plus, User, ShieldCheck, Mail, ArrowRight, AlertTriangle, History, Eye, Globe, Download, Copy, Send, Loader2 } from 'lucide-react';
+import { CreditCard, DollarSign, CheckCircle, Clock, Search, Plus, User, ShieldCheck, Mail, ArrowRight, AlertTriangle, History, Eye, Globe, Download, Copy, Send, Loader2, ChevronDown, Check } from 'lucide-react';
 import SendReceiptButton from "@/features/submissions/components/SendReceiptButton";
 import {
     usePayments,
@@ -335,6 +335,7 @@ export default function PaymentManagement() {
     const [selectedCurrency, setSelectedCurrency] = useState<'INR' | 'USD'>('INR');
     const [amountValue, setAmountValue] = useState<string>(defaultApcInr);
     const [selectedPaperId, setSelectedPaperId] = useState<string>('');
+    const [paperPickerOpen, setPaperPickerOpen] = useState(false);
     const [paperSearchQuery, setPaperSearchQuery] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
@@ -348,13 +349,12 @@ export default function PaymentManagement() {
         if (!q) return unpaidPapers;
         return unpaidPapers.filter(
             (p) =>
-                p.id.toString() === selectedPaperId ||
                 p.paperId.toLowerCase().includes(q) ||
                 p.title.toLowerCase().includes(q) ||
                 p.authorName.toLowerCase().includes(q) ||
                 (p.authorEmail ?? '').toLowerCase().includes(q),
         );
-    }, [unpaidPapers, paperSearchQuery, selectedPaperId]);
+    }, [unpaidPapers, paperSearchQuery]);
 
     const handleCurrencyChange = (curr: 'INR' | 'USD') => {
         setSelectedCurrency(curr);
@@ -371,6 +371,7 @@ export default function PaymentManagement() {
             setAmountValue(defaultApcInr);
             setSelectedPaperId('');
             setPaperSearchQuery('');
+            setPaperPickerOpen(false);
         }
         setShowInitModal(open);
     };
@@ -381,6 +382,10 @@ export default function PaymentManagement() {
     const [, initPaymentAction, isInitPaymentPending] = useActionState(
         async (_prevState: unknown, formData: FormData): Promise<unknown> => {
             const submissionId = parseInt(formData.get('submissionId') as string);
+            if (!Number.isFinite(submissionId) || submissionId <= 0) {
+                toast.error("Please select an accepted paper.");
+                return { success: false, error: "Please select an accepted paper." };
+            }
             const amount = parseFloat(formData.get('amount') as string);
             const currency = formData.get('currency') as string;
 
@@ -478,69 +483,106 @@ export default function PaymentManagement() {
                                 </DialogDescription>
                             </DialogHeader>
                             <form action={initPaymentAction} className="space-y-4 pt-2">
-                                <div className="space-y-2">
+                                <div className="space-y-2 relative">
                                     <div className="flex items-center justify-between gap-2">
                                         <Label htmlFor="init-payment-paper" className="text-label text-foreground">Accepted Paper</Label>
                                         <span className="text-caption text-muted-foreground">
-                                            {filteredUnpaidPapers.length} of {unpaidPapers.length}
+                                            {unpaidPapers.length} eligible
                                         </span>
                                     </div>
-                                    <InputGroup className="h-9 bg-background border-border/70 rounded-lg">
-                                        <InputGroupAddon>
-                                            <Search className="w-3.5 h-3.5 text-muted-foreground" />
-                                        </InputGroupAddon>
-                                        <InputGroupInput
-                                            type="search"
-                                            value={paperSearchQuery}
-                                            onChange={(e) => setPaperSearchQuery(e.target.value)}
-                                            placeholder="Search by Paper ID, title, or author..."
-                                            aria-label="Search accepted papers"
-                                            className="text-body-sm"
-                                        />
-                                    </InputGroup>
-                                    <Select
-                                        name="submissionId"
-                                        required
-                                        value={selectedPaperId}
-                                        onValueChange={(val) => {
-                                            setSelectedPaperId(val);
-                                            const p = unpaidPapers.find(paper => paper.id.toString() === val);
-                                            if (p?.hasPaymentRequest && p.existingAmount) {
-                                                setAmountValue(p.existingAmount);
-                                                if (p.existingCurrency === 'INR' || p.existingCurrency === 'USD') {
-                                                    setSelectedCurrency(p.existingCurrency);
-                                                }
-                                            }
-                                        }}
+                                    <input type="hidden" name="submissionId" value={selectedPaperId} />
+                                    <button
+                                        id="init-payment-paper"
+                                        type="button"
+                                        aria-expanded={paperPickerOpen}
+                                        onClick={() => setPaperPickerOpen((prev) => !prev)}
+                                        className="flex items-center justify-between gap-2 h-10 w-full rounded-lg bg-background border border-border/70 px-3 text-left text-body-sm text-foreground hover:border-primary/40 transition-colors cursor-pointer"
                                     >
-                                        <SelectTrigger id="init-payment-paper" className="h-10 w-full rounded-lg bg-background border-border/70">
-                                            <SelectValue placeholder={unpaidPapers.length === 0 ? "No accepted unpaid papers" : "Select target paper..."} />
-                                        </SelectTrigger>
-                                        <SelectContent className="rounded-xl border-border/70 bg-card max-h-72">
-                                            {filteredUnpaidPapers.length === 0 ? (
-                                                <div className="px-3 py-4 text-center text-caption text-muted-foreground">
-                                                    No matching accepted papers found.
-                                                </div>
-                                            ) : (
-                                                filteredUnpaidPapers.map(paper => (
-                                                    <SelectItem key={paper.id} value={paper.id.toString()}>
-                                                        <div className="flex items-center justify-between w-full gap-2 text-left">
-                                                            <span className="truncate">{paper.paperId} | {paper.title.slice(0, 36)}...</span>
-                                                            {paper.hasPaymentRequest ? (
-                                                                <span className="shrink-0 text-badge font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                                                                    ⚠️ Sent ({paper.existingAmount} {paper.existingCurrency})
-                                                                </span>
-                                                            ) : (
-                                                                <span className="shrink-0 text-badge font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                                                    New
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </SelectItem>
-                                                ))
-                                            )}
-                                        </SelectContent>
-                                    </Select>
+                                        {selectedPaper ? (
+                                            <span className="truncate font-medium">
+                                                {selectedPaper.paperId} | {selectedPaper.title}
+                                            </span>
+                                        ) : (
+                                            <span className="truncate text-muted-foreground">
+                                                {unpaidPapers.length === 0 ? "No accepted unpaid papers" : "Select target paper..."}
+                                            </span>
+                                        )}
+                                        <ChevronDown className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform ${paperPickerOpen ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    {paperPickerOpen && (
+                                        <div className="rounded-xl border border-border/70 bg-card shadow-lg overflow-hidden">
+                                            <div className="p-2 border-b border-border/60 bg-muted/20">
+                                                <InputGroup className="h-9 bg-background border-border/70 rounded-lg">
+                                                    <InputGroupAddon>
+                                                        <Search className="w-3.5 h-3.5 text-muted-foreground" />
+                                                    </InputGroupAddon>
+                                                    <InputGroupInput
+                                                        type="search"
+                                                        autoFocus
+                                                        value={paperSearchQuery}
+                                                        onChange={(e) => setPaperSearchQuery(e.target.value)}
+                                                        placeholder="Search by Paper ID, title, or author..."
+                                                        aria-label="Search accepted papers"
+                                                        className="text-body-sm"
+                                                    />
+                                                </InputGroup>
+                                            </div>
+                                            <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
+                                                {filteredUnpaidPapers.length === 0 ? (
+                                                    <div className="px-3 py-4 text-center text-caption text-muted-foreground">
+                                                        No matching accepted papers found.
+                                                    </div>
+                                                ) : (
+                                                    filteredUnpaidPapers.map((paper) => {
+                                                        const isSelected = paper.id.toString() === selectedPaperId;
+                                                        return (
+                                                            <button
+                                                                key={paper.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedPaperId(paper.id.toString());
+                                                                    if (paper.hasPaymentRequest && paper.existingAmount) {
+                                                                        setAmountValue(paper.existingAmount);
+                                                                        if (paper.existingCurrency === 'INR' || paper.existingCurrency === 'USD') {
+                                                                            setSelectedCurrency(paper.existingCurrency);
+                                                                        }
+                                                                    }
+                                                                    setPaperPickerOpen(false);
+                                                                }}
+                                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-body-sm transition-colors cursor-pointer ${
+                                                                    isSelected
+                                                                        ? 'bg-primary/10 text-primary font-medium'
+                                                                        : 'hover:bg-muted/60 text-foreground'
+                                                                }`}
+                                                            >
+                                                                <div className="min-w-0 flex-1 flex items-center gap-2">
+                                                                    <Check className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'opacity-100 text-primary' : 'opacity-0'}`} />
+                                                                    <div className="min-w-0">
+                                                                        <div className="truncate font-medium">
+                                                                            {paper.paperId} | {paper.title}
+                                                                        </div>
+                                                                        <div className="truncate text-caption text-muted-foreground">
+                                                                            {paper.authorName}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                {paper.hasPaymentRequest ? (
+                                                                    <span className="shrink-0 text-badge font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                                                        ⚠️ Sent ({paper.existingAmount} {paper.existingCurrency})
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="shrink-0 text-badge font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                                        New
+                                                                    </span>
+                                                                )}
+                                                            </button>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {selectedPaper?.hasPaymentRequest && (
