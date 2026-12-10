@@ -34,18 +34,30 @@ export function ArchiveReferencesPanel({
 }: ArchiveReferencesPanelProps) {
     const [run, setRun] = useState(initialRun);
     const [references, setReferences] = useState(initialReferences);
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isPending, startTransition] = useTransition();
 
     const handleExtract = () => {
+        setErrorMessage(null);
         startTransition(async () => {
-            const result = await extractPublishedArchiveReferences(submissionId);
-            if (!result.success || !result.data) {
-                toast.error(result.success ? "Reference extraction returned no result." : result.error);
-                return;
+            try {
+                const result = await extractPublishedArchiveReferences(submissionId);
+                if (!result.success || !result.data) {
+                    const msg = result.success ? "Reference extraction returned no result." : result.error;
+                    setErrorMessage(msg);
+                    toast.error(msg);
+                    return;
+                }
+                setRun(result.data.run);
+                setReferences(result.data.references);
+                toast.success(`Saved ${result.data.references.length} reference candidate(s).`);
+            } catch (error) {
+                const msg = error instanceof Error && error.message
+                    ? `Reference extraction failed: ${error.message}`
+                    : "Reference extraction request failed. Refresh the page and try again.";
+                setErrorMessage(msg);
+                toast.error(msg);
             }
-            setRun(result.data.run);
-            setReferences(result.data.references);
-            toast.success(`Saved ${result.data.references.length} reference candidate(s).`);
         });
     };
 
@@ -94,6 +106,15 @@ export function ArchiveReferencesPanel({
                     <span>{run.referenceCount} candidate(s)</span>
                     <span>Parser: {run.parserName}</span>
                     {run.completedAt && <span>Updated {new Date(run.completedAt).toLocaleDateString()}</span>}
+                </div>
+            )}
+
+            {(errorMessage || (run?.status === "failed" && run.errorMessage)) && (
+                <div className="rounded-lg border border-rose-300/70 bg-rose-50/80 p-3 text-xs text-rose-900">
+                    <div className="mb-1 flex items-center gap-2 font-semibold">
+                        <ShieldAlert className="h-3.5 w-3.5" /> Extraction error
+                    </div>
+                    <p className="m-0">{errorMessage || run?.errorMessage}</p>
                 </div>
             )}
 
