@@ -34,14 +34,31 @@ export interface VerifiedBlindingSnapshot {
 export interface ReferenceReviewState {
     submissionStatus: string;
     latestVersionId: number | null;
+    acceptedVersionId?: number | null;
     referenceVersionId: number;
     referenceRunId: number;
     latestRunId: number | null;
     latestRunStatus: string | null;
 }
 
+export const REFERENCE_EXTRACTION_LEASE_TTL_MS = 180_000;
+
 export function isReferenceStaffRole(role: string | null | undefined): boolean {
     return role === "admin" || role === "editor";
+}
+
+export function isReferenceExtractionLeaseActive(
+    run: { leaseExpiresAt?: Date | null; startedAt?: Date | null },
+    now: Date,
+    fallbackTtlMs = REFERENCE_EXTRACTION_LEASE_TTL_MS,
+): boolean {
+    if (run.leaseExpiresAt instanceof Date) {
+        return run.leaseExpiresAt.getTime() > now.getTime();
+    }
+    if (run.startedAt instanceof Date) {
+        return run.startedAt.getTime() + fallbackTtlMs > now.getTime();
+    }
+    return false;
 }
 
 export function isReviewStageStatus(status: string): boolean {
@@ -83,11 +100,19 @@ export function isCurrentVerifiedBlindingSnapshot(
 }
 
 export function validateReferenceReviewState(state: ReferenceReviewState): string | null {
-    if (!isReviewStageStatus(state.submissionStatus)) {
-        return "Reference candidates can only be reviewed before editorial acceptance.";
+    let authoritativeVersionId: number | null;
+    if (isReviewStageStatus(state.submissionStatus)) {
+        authoritativeVersionId = state.latestVersionId;
+    } else if (state.submissionStatus === "accepted" || state.submissionStatus === "published") {
+        authoritativeVersionId = state.acceptedVersionId ?? null;
+        if (authoritativeVersionId === null) {
+            return "The accepted production version has not been established; reference candidates cannot be reviewed yet.";
+        }
+    } else {
+        return "Reference candidates can only be reviewed during active review or accepted-version production.";
     }
-    if (state.latestVersionId === null || state.referenceVersionId !== state.latestVersionId) {
-        return "This reference belongs to an older submission version. Review candidates from the latest version instead.";
+    if (authoritativeVersionId === null || state.referenceVersionId !== authoritativeVersionId) {
+        return "This reference belongs to an older or non-authoritative submission version.";
     }
     if (state.latestRunId === null || state.referenceRunId !== state.latestRunId) {
         return "This reference belongs to an older extraction run. Refresh the latest extraction results before editing.";

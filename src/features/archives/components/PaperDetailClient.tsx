@@ -11,7 +11,6 @@ import {
     Paperclip,
     FileSpreadsheet,
     Code2,
-    ExternalLink
 } from "lucide-react";
 import Link from "next/link";
 import type { PublishedPaperUI, RelatedArticle } from "@/db/contracts";
@@ -20,11 +19,18 @@ import { PaperViewTracker, DownloadPaperButton } from "./PaperActions";
 import { CrossrefLogo } from "@/features/indexing/components/IndexingLogos";
 import { CrossmarkDialog } from "./CrossmarkDialog";
 import { RelatedArticlesPanel } from "./RelatedArticlesPanel";
+import { JatsArticleContent } from "./JatsArticleContent";
+import { ArchiveReferencesPanel } from "./ArchiveReferencesPanel";
+import type { ReferenceExtractionRun, SubmissionReference } from "@/db/types";
 
 interface PaperDetailClientProps {
     paper: PublishedPaperUI;
     mode?: 'current' | 'archive';
     relatedArticles?: RelatedArticle[];
+    approvedJatsXml?: string | undefined;
+    archiveReferenceRun?: ReferenceExtractionRun | null;
+    archiveReferences?: SubmissionReference[];
+    canManageReferences?: boolean;
 }
 
 const OrcidIcon = ({ orcid }: { orcid: string }) => (
@@ -41,7 +47,7 @@ const OrcidIcon = ({ orcid }: { orcid: string }) => (
     </a>
 );
 
-export default function PaperDetailClient({ paper, mode = 'archive', relatedArticles }: PaperDetailClientProps) {
+export default function PaperDetailClient({ paper, mode = 'archive', relatedArticles, approvedJatsXml, archiveReferenceRun, archiveReferences, canManageReferences }: PaperDetailClientProps) {
     const isRetracted = paper.status === 'retracted';
     const isCorrigendum = paper.status === 'corrigendum';
 
@@ -208,16 +214,19 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
 
                     {/* Abstract Section */}
                     <div id="abstract" aria-labelledby="abstract-heading" className="bg-card p-5 sm:p-7 rounded-2xl border border-border/70 relative group space-y-4">
-                        <div>
-                            <h2 id="abstract-heading" className="mb-2 flex items-center gap-2 m-0">
-                                <FileText className="w-4 h-4 text-secondary" /> Abstract
-                            </h2>
-                            <p itemProp="abstract" className="text-foreground/90 text-justify m-0">
-                                {paper.abstract}
-                            </p>
-                        </div>
+                        {!approvedJatsXml && (
+                            <div>
+                                <h2 id="abstract-heading" className="mb-2 flex items-center gap-2 m-0">
+                                    <FileText className="w-4 h-4 text-secondary" /> Abstract
+                                </h2>
+                                <p itemProp="abstract" className="text-foreground/90 text-justify m-0">
+                                    {paper.abstract}
+                                </p>
+                            </div>
+                        )}
+                        {approvedJatsXml && <JatsArticleContent xml={approvedJatsXml} />}
 
-                        {paper.keywords && (
+                        {!approvedJatsXml && paper.keywords && (
                             <div className="pt-3 border-t border-border/40">
                                 <div className="flex items-center gap-1.5 text-label font-bold text-primary uppercase tracking-wider mb-2">
                                     <Hash className="w-3 h-3 text-secondary" /> Keywords
@@ -252,7 +261,7 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                         )}
 
                         {/* Ethics & Disclosures */}
-                        {(paper.competingInterests || paper.fundingStatement || paper.ethicalApproval || paper.dataAvailability) && (
+                        {!approvedJatsXml && (paper.competingInterests || paper.fundingStatement || paper.ethicalApproval || paper.dataAvailability) && (
                             <div className="p-4 sm:p-5 rounded-xl bg-muted/30 border border-border/60 space-y-2.5">
                                 <div className="flex items-center gap-1.5 text-label font-bold text-primary uppercase tracking-wider">
                                     <ShieldCheck className="w-3.5 h-3.5 text-secondary" /> Declarations & Ethics
@@ -287,7 +296,7 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                         )}
 
                         {/* Supplementary Materials */}
-                        {paper.supplementaryFiles && paper.supplementaryFiles.length > 0 && (
+                        {!approvedJatsXml && paper.supplementaryFiles && paper.supplementaryFiles.length > 0 && (
                             <div className="p-4 sm:p-5 rounded-xl bg-muted/30 border border-border/60 space-y-3">
                                 <div className="flex items-center gap-1.5 text-label font-bold text-primary uppercase tracking-wider">
                                     <Paperclip className="w-3.5 h-3.5 text-secondary" /> Supplementary Materials ({paper.supplementaryFiles.length})
@@ -319,83 +328,14 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                             </div>
                         )}
 
-                        {/* References & Scholarly Discovery Hub */}
-                        <div id="references" className="bg-card p-5 sm:p-7 rounded-2xl border border-border/70 shadow-2xs space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/50">
-                                <div>
-                                    <h2 className="flex items-center gap-2 m-0 text-lg font-bold text-foreground">
-                                        <BookOpen className="w-4 h-4 text-primary" /> References &amp; Scholarly Discovery
-                                    </h2>
-                                    <p className="text-caption text-muted-foreground m-0 mt-0.5">
-                                        Explore indexed citations, references, and external academic indexes for this article.
-                                    </p>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <a
-                                        href={`https://scholar.google.com/scholar?q=${encodeURIComponent(paper.title)}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold border border-blue-200 transition-colors"
-                                        title="Find citations and related papers on Google Scholar"
-                                    >
-                                        <span>Google Scholar</span>
-                                        <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                    <a
-                                        href={`https://search.crossref.org/search/works?q=${encodeURIComponent(paper.doi || paper.title)}&from_ui=yes`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200 transition-colors"
-                                        title="Search Crossref works"
-                                    >
-                                        <span>Crossref</span>
-                                        <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                    <a
-                                        href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(paper.title)}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-colors"
-                                        title="Find on Semantic Scholar"
-                                    >
-                                        <span>Semantic Scholar</span>
-                                        <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                </div>
-                            </div>
-
-                            <div className="rounded-xl bg-muted/30 p-4 border border-border/50 space-y-3">
-                                <div className="flex items-start gap-3">
-                                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                                        <FileText className="w-4 h-4" />
-                                    </div>
-                                    <div className="space-y-1 text-body-sm">
-                                        <p className="font-semibold text-foreground m-0">
-                                            Full Bibliography &amp; In-Text References
-                                        </p>
-                                        <p className="text-muted-foreground text-caption m-0">
-                                            The complete bibliographic citations, reference numbering, and figure annotations are authoritatively preserved in the published galley PDF and syndicated via JATS 1.3 XML.
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="pt-2 flex flex-wrap items-center gap-3">
-                                    <DownloadPaperButton
-                                        filePath={paper.filePath}
-                                        paperId={paper.id}
-                                        className="btn-primary text-xs px-3.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <Download className="w-3.5 h-3.5" /> View References in Full PDF
-                                    </DownloadPaperButton>
-                                    <a
-                                        href={`/api/export/jats/${paper.paperId}`}
-                                        download={`jats-${paper.paperId}.xml`}
-                                        className="text-xs text-primary hover:underline font-medium inline-flex items-center gap-1"
-                                    >
-                                        <Code2 className="w-3.5 h-3.5" /> Download JATS XML Metadata
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
+                        <ArchiveReferencesPanel
+                            submissionId={paper.id}
+                            initialRun={archiveReferenceRun ?? null}
+                            initialReferences={archiveReferences ?? []}
+                            canManageReferences={canManageReferences ?? false}
+                            paperTitle={paper.title}
+                            paperDoi={paper.doi ?? ""}
+                        />
 
                         {/* Open Access & Creative Commons License */}
                         <div className="p-3.5 sm:p-4 rounded-xl bg-primary/5 border border-primary/15 shadow-2xs">

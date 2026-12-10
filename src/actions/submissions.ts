@@ -31,6 +31,7 @@ import { createNotification } from "@/lib/notification-service";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { eq, desc, and, inArray } from "drizzle-orm";
+import { sha256Bytes } from "@/lib/file-integrity";
 import { getServerSession } from "@/lib/auth";
 import { 
     safeDeleteFile, 
@@ -478,8 +479,9 @@ export async function uploadManuscriptPdf(submissionId: number, formData: FormDa
 
         // 3. File System Operation (Proxy to storage service)
         const relativePdfPath = `submissions/${fileName}`;
+        const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
+        const pdfSha256 = sha256Bytes(pdfBuffer);
         try {
-            const pdfBuffer = Buffer.from(await pdfFile.arrayBuffer());
             await uploadFileToStorage(relativePdfPath, pdfBuffer, pdfFile.name);
         } catch (uploadError) {
             console.error("Upload PDF to storage service failed:", uploadError);
@@ -506,7 +508,8 @@ export async function uploadManuscriptPdf(submissionId: number, formData: FormDa
                 fileType: 'pdfVersion',
                 fileUrl: fileUrl,
                 originalName: pdfFile.name,
-                fileSize: pdfFile.size
+                fileSize: pdfFile.size,
+                contentSha256: pdfSha256,
             });
 
             await tx.update(submissions).set({ updatedAt: new Date() }).where(eq(submissions.id, submissionId));

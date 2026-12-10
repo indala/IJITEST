@@ -39,6 +39,52 @@ test("requires a real issue publication date instead of inventing one", () => {
     );
 });
 
+test("includes citation_list from the approved production reference snapshot", () => {
+    const citation = {
+        id: 7,
+        productionId: 3,
+        productionVersionId: 11,
+        sourceSubmissionVersionId: 5,
+        sourceRunId: 9,
+        sourceReferenceId: 12,
+        referenceOrder: 1,
+        rawText: "A. Researcher. A test citation. Test Journal. 2024;2:1-10. doi:10.1234/example.",
+        title: "A test citation",
+        authors: [{ fullName: "Ada Researcher", firstName: "Ada", middleName: null, lastName: "Researcher" }],
+        year: 2024,
+        journalOrConference: "Test Journal",
+        publisher: null,
+        volume: "2",
+        issue: "1",
+        pages: "1-10",
+        doi: "10.1234/example",
+        normalizedDoi: "10.1234/example",
+        isbn: null,
+        issn: "1234-5678",
+        url: null,
+        snapshotStatus: "approved_for_publication",
+        verifiedByUserId: "editor",
+        verifiedAt: new Date("2026-12-01T00:00:00Z"),
+        frozenByUserId: "editor",
+        frozenAt: new Date("2026-12-01T00:00:00Z"),
+        approvedByUserId: "editor",
+        approvedAt: new Date("2026-12-02T00:00:00Z"),
+    } as never;
+
+    const xml = generateCrossRefXml({
+        settings: {},
+        papers: [paper()],
+        citationsByPaperId: new Map([["IJITEST-2026-001", [citation]]]),
+    });
+
+    assert.match(xml, /<citation_list>/);
+    assert.match(xml, /<citation key="IJITEST-2026-001-ref-1">/);
+    assert.match(xml, /<author>Researcher<\/author>/);
+    assert.match(xml, /<cYear>2024<\/cYear>/);
+    assert.match(xml, /<journal_title>Test Journal<\/journal_title>/);
+    assert.match(xml, /<doi>10\.1234\/example<\/doi>/);
+});
+
 test("includes Crossref best-practice Version of Record (VOR) and valid crawler resources", () => {
     const xml = generateCrossRefXml({
         settings: {},

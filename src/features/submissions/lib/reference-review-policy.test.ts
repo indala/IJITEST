@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
     isCurrentVerifiedBlindingSnapshot,
+    isReferenceExtractionLeaseActive,
     isReferenceStaffRole,
     isReviewerPdfBoundToBlindedSource,
     isReviewStageStatus,
+    REFERENCE_EXTRACTION_LEASE_TTL_MS,
     validateReferenceExtractionClaim,
     validateReferenceReviewInput,
     validateReferenceReviewState,
@@ -77,15 +79,32 @@ test("allows review only for a candidate from the latest completed extraction ru
     }), null);
 });
 
-test("rejects review after acceptance, on an older version, or from an older or incomplete run", () => {
+test("requires an accepted-version binding before reviewing accepted or published candidates", () => {
     assert.match(validateReferenceReviewState({
         ...validReviewState,
         submissionStatus: "accepted",
-    }) ?? "", /before editorial acceptance/);
+    }) ?? "", /accepted production version has not been established/);
+
+    assert.equal(validateReferenceReviewState({
+        ...validReviewState,
+        submissionStatus: "accepted",
+        latestVersionId: null,
+        acceptedVersionId: 12,
+    }), null);
+
+    assert.equal(validateReferenceReviewState({
+        ...validReviewState,
+        submissionStatus: "published",
+        latestVersionId: null,
+        acceptedVersionId: 12,
+    }), null);
+});
+
+test("rejects candidates from an older version or an older or incomplete run", () => {
     assert.match(validateReferenceReviewState({
         ...validReviewState,
         latestVersionId: 13,
-    }) ?? "", /older submission version/);
+    }) ?? "", /older.*submission version/);
     assert.match(validateReferenceReviewState({
         ...validReviewState,
         latestRunId: 31,
@@ -138,4 +157,40 @@ test("accepts uncertain and unmatched decisions without inventing metadata", () 
             submissionId: 1, referenceId: 2, verificationStatus,
         }), null);
     }
+});
+
+test("evaluates reference extraction lease activity with explicit and legacy timestamps", () => {
+    const now = new Date("2026-12-09T12:00:00Z");
+    assert.equal(
+        isReferenceExtractionLeaseActive(
+            { leaseExpiresAt: new Date("2026-12-09T12:00:01Z"), startedAt: now },
+            now,
+        ),
+        true,
+    );
+    assert.equal(
+        isReferenceExtractionLeaseActive(
+            { leaseExpiresAt: new Date("2026-12-09T12:00:00Z"), startedAt: now },
+            now,
+        ),
+        false,
+    );
+    assert.equal(
+        isReferenceExtractionLeaseActive(
+            { leaseExpiresAt: null, startedAt: new Date(now.getTime() - REFERENCE_EXTRACTION_LEASE_TTL_MS + 1000) },
+            now,
+        ),
+        true,
+    );
+    assert.equal(
+        isReferenceExtractionLeaseActive(
+            { leaseExpiresAt: null, startedAt: new Date(now.getTime() - REFERENCE_EXTRACTION_LEASE_TTL_MS) },
+            now,
+        ),
+        false,
+    );
+    assert.equal(
+        isReferenceExtractionLeaseActive({ leaseExpiresAt: null, startedAt: null }, now),
+        false,
+    );
 });

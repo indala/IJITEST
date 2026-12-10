@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSettingsData } from "@/actions/settings";
 import { getPublishedPapers, getPublishedIssues, getPaperById } from "@/actions/archives";
+import { getApprovedProductionArtifactsForSubmissions, getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
 import {
     type OaiParams,
     type OaiRepositoryConfig,
@@ -240,9 +241,15 @@ async function handleOaiRequest(request: NextRequest): Promise<NextResponse> {
                 break;
             }
 
-            contentXml = params.metadataPrefix === 'jats'
-                ? renderOaiJatsListRecords(papers, settings, config)
-                : renderOaiListRecords(papers, settings, config);
+            if (params.metadataPrefix === 'jats') {
+                const approvedArtifacts = await getApprovedProductionArtifactsForSubmissions(papers.map((paper) => paper.id));
+                const approvedXmlBySubmissionId = new Map(
+                    [...approvedArtifacts.entries()].map(([submissionId, artifact]) => [submissionId, artifact.xml]),
+                );
+                contentXml = renderOaiJatsListRecords(papers, settings, config, approvedXmlBySubmissionId);
+            } else {
+                contentXml = renderOaiListRecords(papers, settings, config);
+            }
             break;
         }
 
@@ -273,9 +280,12 @@ async function handleOaiRequest(request: NextRequest): Promise<NextResponse> {
                 break;
             }
 
-            contentXml = params.metadataPrefix === 'jats'
-                ? renderOaiJatsGetRecord(paperRes.data, settings, config)
-                : renderOaiGetRecord(paperRes.data, settings, config);
+            if (params.metadataPrefix === 'jats') {
+                const approvedArtifact = await getApprovedProductionArtifactForSubmission(paperRes.data.id);
+                contentXml = renderOaiJatsGetRecord(paperRes.data, settings, config, approvedArtifact?.xml);
+            } else {
+                contentXml = renderOaiGetRecord(paperRes.data, settings, config);
+            }
             break;
         }
 

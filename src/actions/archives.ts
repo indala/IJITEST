@@ -10,7 +10,9 @@ import {
     submissionFiles,
     volumesIssues,
     userProfiles,
-    sections
+    sections,
+    referenceExtractionRuns,
+    submissionReferences,
 } from "@/db/schema";
 import { eq, desc, and, sql, ne, inArray, asc } from "drizzle-orm";
 import {
@@ -23,7 +25,9 @@ import {
     type Issue,
     type UserProfile,
     type Publication,
-    type RelatedArticle
+    type RelatedArticle,
+    type ReferenceExtractionRun,
+    type SubmissionReference
 } from "@/db/types";
 import {
     type ActionResponse,
@@ -386,6 +390,7 @@ function mapPublicationToUI(pub: PublicationInput): PublishedPaperUI {
         licenseUrl: pub.licenseUrl || null,
         copyrightHolder: pub.copyrightHolder || null,
         copyrightYear: pub.copyrightYear || null,
+        approvedProductionVersionId: pub.approvedProductionVersionId ?? null,
         finalPdfUrl: pub.finalPdfUrl || "",
         filePath: pub.finalPdfUrl || "",
         pdfUrl: pub.finalPdfUrl || "",
@@ -656,5 +661,71 @@ export async function getRelatedArticles(
     } catch (error) {
         cacheLogger.error(CACHE_TAGS.ARCHIVES, error);
         return serverError<RelatedArticle[]>(error, "fetch related articles");
+    }
+}
+
+
+/**
+ * Public archive read model: only the latest published submission version's
+ * latest completed extraction run is exposed. Candidate metadata remains
+ * editorially unverified and is rendered as extracted bibliography text.
+ */
+export async function getPublishedArchiveReferences(
+    submissionId: number,
+): Promise<ActionResponse<{ run: ReferenceExtractionRun | null; references: SubmissionReference[] }>> {
+    try {
+        const [publishedPaper] = await db.select({ id: submissions.id })
+            .from(submissions)
+            .innerJoin(publications, eq(publications.submissionId, submissions.id))
+            .innerJoin(volumesIssues, and(
+                eq(publications.issueId, volumesIssues.id),
+                eq(volumesIssues.status, "published"),
+            ))
+            .where(and(
+                eq(submissions.id, submissionId),
+                eq(submissions.status, "published"),
+            ))
+            .limit(1);
+        if (!publishedPaper) return actionError("Published paper not found.");
+
+        const [latestVersion] = await db.select({ id: submissionVersions.id })
+            .from(submissionVersions)
+            .where(eq(submissionVersions.submissionId, submissionId))
+            .orderBy(desc(submissionVersions.versionNumber))
+            .limit(1);
+        if (!latestVersion) return actionSuccess({ run: null, references: [] });
+
+        const [latestRun] = await db.select()
+            .from(referenceExtractionRuns)
+            .where(eq(referenceExtractionRuns.versionId, latestVersion.id))
+            .orderBy(desc(referenceExtractionRuns.id))
+            .limit(1);
+
+        let run = latestRun ?? null;
+        if (!run || (run.status !== "completed" && run.status !== "completed_with_warnings")) {
+            const [latestSuccessfulRun] = await db.select()
+                .from(referenceExtractionRuns)
+                .where(and(
+                    eq(referenceExtractionRuns.versionId, latestVersion.id),
+                    inArray(referenceExtractionRuns.status, ["completed", "completed_with_warnings"]),
+                ))
+                .orderBy(desc(referenceExtractionRuns.id))
+                .limit(1);
+            run = latestSuccessfulRun ?? run;
+        }
+        if (!run) return actionSuccess({ run: null, references: [] });
+
+        const references = run.status === "completed" || run.status === "completed_with_warnings"
+            ? await db.select()
+                .from(submissionReferences)
+                .where(and(
+                    eq(submissionReferences.runId, run.id),
+                    ne(submissionReferences.verificationStatus, "excluded"),
+                ))
+                .orderBy(asc(submissionReferences.sequenceNumber))
+            : [];
+        return actionSuccess({ run, references });
+    } catch (error) {
+        return serverError(error, "fetch published archive references");
     }
 }

@@ -6,6 +6,8 @@ import ArchivesSearch from '@/features/archives/components/ArchivesSearch';
 import TrackManuscriptWidget from '@/features/tracking/components/TrackManuscriptWidget';
 import type { Issue } from '@/db/types';
 import { Rss, Radio } from 'lucide-react';
+import { getServerSession } from '@/lib/auth';
+import { ArchiveReferenceBackfill } from '@/features/archives/components/ArchiveReferenceBackfill';
 import { Section } from '@/components/layout/Section';
 import { SidebarLayout } from '@/components/layout/SidebarLayout';
 
@@ -27,8 +29,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Archives() {
-    const papersRes = await getPublishedPapers();
+    const [papersRes, session] = await Promise.all([getPublishedPapers(), getServerSession()]);
     const papers = papersRes.success && papersRes.data ? papersRes.data : [];
+    const canManageReferences = session?.user.role === 'admin' || session?.user.role === 'editor';
 
     // Group papers by volumeNumber
     const volumeMap = new Map<Issue['volumeNumber'], {
@@ -83,6 +86,7 @@ export default async function Archives() {
                     sidebarClassName="space-y-4 lg:sticky lg:top-24 h-fit"
                     sidebar={
                         <>
+                            {canManageReferences && <ArchiveReferenceBackfill />}
                             <div className="bg-card p-1 rounded-2xl border border-border/70 shadow-2xs">
                                 <TrackManuscriptWidget />
                             </div>

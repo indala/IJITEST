@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPaperById } from "@/actions/archives";
 import { getSettingsData } from "@/actions/settings";
 import { generateJatsXml } from "@/lib/jats-generator";
+import { getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
 
 export async function GET(
     _request: NextRequest,
@@ -23,7 +24,8 @@ export async function GET(
         }
 
         const paper = paperRes.data;
-        const xml = generateJatsXml({
+        const approvedArtifact = await getApprovedProductionArtifactForSubmission(paper.id);
+        const xml = approvedArtifact?.xml ?? generateJatsXml({
             settings,
             paper,
         });
@@ -33,7 +35,9 @@ export async function GET(
             headers: {
                 "Content-Type": "application/xml; charset=utf-8",
                 "Content-Disposition": `attachment; filename="jats-${paper.paperId}.xml"`,
-                "Cache-Control": "public, max-age=3600",
+                "Cache-Control": approvedArtifact
+                    ? "public, max-age=3600, immutable"
+                    : "public, max-age=3600",
             },
         });
     } catch (error) {

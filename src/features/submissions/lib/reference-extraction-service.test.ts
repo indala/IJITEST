@@ -10,7 +10,10 @@ import type {
     Version,
 } from "@/db/types";
 import type { ExtractReferencesResponse } from "@/lib/storage-service-client";
+import { sha256Bytes } from "@/lib/file-integrity";
 import {
+    extractAcceptedSubmissionReferencesService,
+    extractPublishedArchiveReferencesService,
     extractSubmissionVersionReferencesService,
     getSubmissionVersionReferencesService,
     reviewSubmissionReferenceService,
@@ -21,6 +24,7 @@ import {
 
 interface InMemoryState {
     submissions: Map<number, { id: number; status: string }>;
+    acceptedVersionIds: Map<number, number>;
     versions: Version[];
     files: SubmissionFile[];
     blindingChecks: SubmissionFileBlindingCheck[];
@@ -58,6 +62,7 @@ function makeVersion(id: number, submissionId: number, versionNumber: number): V
 function createInMemoryHarness(initial?: Partial<InMemoryState>) {
     let state: InMemoryState = {
         submissions: new Map([[1, { id: 1, status: "underReview" }]]),
+        acceptedVersionIds: new Map(),
         versions: [makeVersion(10, 1, 1)],
         files: [
             {
@@ -67,6 +72,7 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                 fileUrl: "/uploads/blinded.docx",
                 originalName: "blinded.docx",
                 fileSize: 2048,
+                contentSha256: null,
                 createdAt: new Date("2026-12-01T00:00:00Z"),
             },
             {
@@ -76,6 +82,7 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                 fileUrl: "/uploads/reviewer.pdf",
                 originalName: "reviewer.pdf",
                 fileSize: 4096,
+                contentSha256: null,
                 createdAt: new Date("2026-12-01T00:00:00Z"),
             },
         ],
@@ -135,7 +142,10 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
     const locks = new Map<number, Promise<void>>();
     const revalidated: number[] = [];
     const storageCalls: Array<{ fileUrl: string; expectedSha256: string }> = [];
+    const grobidCalls: Array<{ fileUrl: string; expectedSha256: string; cachedPdfUrl: string | undefined; expectedCachedPdfSha256: string | undefined }> = [];
     let currentSession: ReferenceSession | null = { user: { id: "editor-1", role: "editor" } };
+    let currentNow = new Date("2026-12-09T12:00:00Z");
+    let tokenCounter = 0;
     let onTxReadLock: ((submissionId: number) => Promise<void>) | null = null;
     let extractImpl: (fileUrl: string, expectedSha256: string) => Promise<ExtractReferencesResponse> =
         async () => ({
@@ -188,10 +198,32 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                     (v) => v.id === versionId && v.submissionId === submissionId,
                 ) ?? null;
             },
-            async hasPendingRun(versionId) {
-                return targetState.runs.some(
-                    (r) => r.versionId === versionId && r.status === "pending",
+            async getAcceptedVersionIdForUpdate(submissionId) {
+                return targetState.acceptedVersionIds.get(submissionId) ?? null;
+            },
+            async updateFileContentSha256(input) {
+                const file = targetState.files.find((item) => item.id === input.fileId
+                    && item.versionId === input.versionId && item.fileUrl === input.fileUrl);
+                if (!file || file.contentSha256) return false;
+                file.contentSha256 = input.sha256;
+                return true;
+            },
+            async getPendingRunsForVersionForUpdate(versionId) {
+                return structuredClone(
+                    targetState.runs.filter(
+                        (r) => r.versionId === versionId && r.status === "pending",
+                    ),
                 );
+            },
+            async reclaimExpiredPendingRun(input) {
+                const run = targetState.runs.find(
+                    (r) => r.id === input.runId && r.status === "pending",
+                );
+                if (!run) return false;
+                run.status = "failed";
+                run.errorMessage = input.errorMessage;
+                run.completedAt = input.now;
+                return true;
             },
             async getLatestRunForVersion(versionId) {
                 const runs = targetState.runs
@@ -219,7 +251,7 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                     sourceFileId: input.sourceFileId,
                     triggeredByUserId: input.triggeredByUserId,
                     status: "pending",
-                    parserName: "regex",
+                    parserName: input.parserName ?? "regex",
                     parserVersion: null,
                     sourceFormat: null,
                     usedCachedPdf: false,
@@ -227,36 +259,45 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                     referenceCount: 0,
                     warnings: null,
                     errorMessage: null,
-                    startedAt: new Date(),
+                    claimToken: input.claimToken,
+                    leaseExpiresAt: input.leaseExpiresAt,
+                    startedAt: currentNow,
                     completedAt: null,
                 });
                 return id;
             },
-            async markRunFailed(runId, errorMessage, onlyIfPending) {
+            async markRunFailed(runId, errorMessage, onlyIfPending, claimToken) {
                 const run = targetState.runs.find(
-                    (r) => r.id === runId && (!onlyIfPending || r.status === "pending"),
+                    (r) =>
+                        r.id === runId
+                        && (!onlyIfPending || r.status === "pending")
+                        && (!claimToken || r.claimToken === claimToken),
                 );
                 if (run) {
                     run.status = "failed";
                     run.errorMessage = errorMessage;
-                    run.completedAt = new Date();
+                    run.completedAt = currentNow;
                 }
             },
             async completeRunWithReferences(input) {
                 const run = targetState.runs.find(
-                    (r) => r.id === input.runId && r.status === "pending",
+                    (r) =>
+                        r.id === input.runId
+                        && r.status === "pending"
+                        && r.claimToken === input.claimToken,
                 );
-                if (run) {
-                    run.status = input.result.status;
-                    run.parserName = input.result.parserName;
-                    run.parserVersion = input.result.parserVersion;
-                    run.sourceFormat = input.result.sourceFormat;
-                    run.usedCachedPdf = input.result.usedCachedPdf;
-                    run.pageCount = input.result.pageCount;
-                    run.referenceCount = input.result.references.length;
-                    run.warnings = input.result.warnings;
-                    run.completedAt = new Date();
+                if (!run) {
+                    return false;
                 }
+                run.status = input.result.status;
+                run.parserName = input.result.parserName;
+                run.parserVersion = input.result.parserVersion;
+                run.sourceFormat = input.result.sourceFormat;
+                run.usedCachedPdf = input.result.usedCachedPdf;
+                run.pageCount = input.result.pageCount;
+                run.referenceCount = input.result.references.length;
+                run.warnings = input.result.warnings;
+                run.completedAt = currentNow;
                 for (const ref of input.result.references) {
                     targetState.references.push({
                         id: targetState.nextRefId++,
@@ -290,6 +331,7 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
                         updatedAt: new Date(),
                     });
                 }
+                return true;
             },
             async getRunById(runId) {
                 return targetState.runs.find((r) => r.id === runId) ?? null;
@@ -359,12 +401,22 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
             storageCalls.push({ fileUrl, expectedSha256 });
             return extractImpl(fileUrl, expectedSha256);
         },
+        async extractReferencesGrobid(fileUrl, expectedSha256, cachedPdfUrl, expectedCachedPdfSha256) {
+            grobidCalls.push({ fileUrl, expectedSha256, cachedPdfUrl, expectedCachedPdfSha256 });
+            const result = await extractImpl(fileUrl, expectedSha256);
+            return { ...result, parserName: "grobid" };
+        },
+        async downloadFile() {
+            return Buffer.from("accepted manuscript bytes");
+        },
         revalidateSubmissionPaths: (submissionId) => {
             revalidated.push(submissionId);
         },
-        async markRunFailedOutsideTx(runId, errorMessage) {
-            await buildTx(state).markRunFailed(runId, errorMessage, false);
+        async markRunFailedOutsideTx(runId, claimToken, errorMessage) {
+            await buildTx(state).markRunFailed(runId, errorMessage, true, claimToken);
         },
+        now: () => currentNow,
+        generateClaimToken: () => `claim-${++tokenCounter}`,
     };
 
     return {
@@ -373,6 +425,9 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
         setSession: (session: ReferenceSession | null) => {
             currentSession = session;
         },
+        setNow: (nextNow: Date) => {
+            currentNow = nextNow;
+        },
         setOnTxReadLock: (fn: ((submissionId: number) => Promise<void>) | null) => {
             onTxReadLock = fn;
         },
@@ -380,6 +435,10 @@ function createInMemoryHarness(initial?: Partial<InMemoryState>) {
             extractImpl = fn;
         },
         storageCalls,
+        grobidCalls,
+        setAcceptedVersion: (submissionId: number, versionId: number) => {
+            state.acceptedVersionIds.set(submissionId, versionId);
+        },
         revalidated,
     };
 }
@@ -521,7 +580,7 @@ test("C. Latest version and run: rejects older versions, superseded runs, and pe
         verificationStatus: "uncertain",
     });
     assert.equal(oldVersionRes.success, false);
-    assert.match(oldVersionRes.error ?? "", /older submission version/);
+    assert.match(oldVersionRes.error ?? "", /older.*submission version/);
 });
 
 // D. Concurrent extraction claims
@@ -639,6 +698,8 @@ test("F. Parser execution race: aborts and marks run failed if workflow or blind
                     referenceCount: 0,
                     warnings: [],
                     errorMessage: null,
+                    claimToken: null,
+                    leaseExpiresAt: null,
                     startedAt: new Date(),
                     completedAt: new Date(),
                 });
@@ -771,4 +832,422 @@ test("H. Exclusion safeguard: rejects excluded status before migration 0017 and 
     const panelSource = fs.readFileSync(panelPath, "utf8");
     assert.match(panelSource, /disabled[^>]*>Exclude \(migration pending\)/);
     assert.doesNotMatch(panelSource, /handleReview\([^)]*["']excluded["']/);
+});
+
+// I. Stale pending-run recovery & fencing
+test("I. Stale pending-run recovery: active lease blocks, expired lease reclaims, and zombie worker is fenced out", async () => {
+    const harness = createInMemoryHarness();
+    const startTime = new Date("2026-12-09T12:00:00Z");
+    harness.setNow(startTime);
+
+    let releaseZombie!: () => void;
+    const zombieInFlight = new Promise<void>((resolve) => {
+        releaseZombie = resolve;
+    });
+    let zombieStarted!: () => void;
+    const zombieReachedParser = new Promise<void>((resolve) => {
+        zombieStarted = resolve;
+    });
+
+    let callCount = 0;
+    harness.setExtractImpl(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+            zombieStarted();
+            await zombieInFlight;
+            return {
+                status: "completed",
+                parserName: "regex",
+                parserVersion: null,
+                sourceFormat: "pdf",
+                usedCachedPdf: false,
+                pageCount: 1,
+                warnings: [],
+                references: [
+                    {
+                        sequenceNumber: 1,
+                        rawText: "Zombie Ref (1999)",
+                        title: null,
+                        authors: [],
+                        year: 1999,
+                        journalOrConference: null,
+                        publisher: null,
+                        volume: null,
+                        issue: null,
+                        pages: null,
+                        doi: null,
+                        normalizedDoi: null,
+                        isbn: null,
+                        issn: null,
+                        url: null,
+                        sourceLocation: "page:1",
+                        confidence: 0.4,
+                        warnings: [],
+                    },
+                ],
+            };
+        }
+        return {
+            status: "completed",
+            parserName: "regex",
+            parserVersion: null,
+            sourceFormat: "pdf",
+            usedCachedPdf: false,
+            pageCount: 2,
+            warnings: [],
+            references: [
+                {
+                    sequenceNumber: 1,
+                    rawText: "Fresh Ref (2025)",
+                    title: null,
+                    authors: [],
+                    year: 2025,
+                    journalOrConference: null,
+                    publisher: null,
+                    volume: null,
+                    issue: null,
+                    pages: null,
+                    doi: null,
+                    normalizedDoi: null,
+                    isbn: null,
+                    issn: null,
+                    url: null,
+                    sourceLocation: "page:2",
+                    confidence: 0.8,
+                    warnings: [],
+                },
+            ],
+        };
+    });
+
+    const zombiePromise = extractSubmissionVersionReferencesService(harness.deps, 1);
+    await zombieReachedParser;
+
+    // Active lease (60s elapsed < 180s TTL) must still block a concurrent claim.
+    harness.setNow(new Date(startTime.getTime() + 60_000));
+    const blocked = await extractSubmissionVersionReferencesService(harness.deps, 1);
+    assert.equal(blocked.success, false);
+    assert.match(blocked.error ?? "", /already running/i);
+    assert.equal(harness.getState().runs.length, 1);
+
+    // Expired lease (181s elapsed > 180s TTL) reclaims run 1 and completes run 2.
+    harness.setNow(new Date(startTime.getTime() + 181_000));
+    const reclaimed = await extractSubmissionVersionReferencesService(harness.deps, 1);
+    assert.equal(reclaimed.success, true);
+    assert.equal(reclaimed.data?.run.id, 2);
+    assert.equal(reclaimed.data?.run.claimToken, "claim-2");
+    assert.equal(harness.getState().runs[0]?.status, "failed");
+    assert.match(harness.getState().runs[0]?.errorMessage ?? "", /lease expired/i);
+    assert.equal(harness.getState().runs[1]?.status, "completed");
+
+    // Zombie worker finally returns; it must be fenced out and save 0 references.
+    releaseZombie();
+    const zombieResult = await zombiePromise;
+    assert.equal(zombieResult.success, false);
+    assert.match(zombieResult.error ?? "", /superseded|reclaimed/i);
+    assert.equal(harness.getState().references.length, 1);
+    assert.equal(harness.getState().references[0]?.runId, 2);
+    assert.equal(harness.getState().references[0]?.rawText, "Fresh Ref (2025)");
+});
+
+test("I. Stale pending-run recovery: zombie worker error after reclaim does not clobber newer run", async () => {
+    const harness = createInMemoryHarness();
+    const startTime = new Date("2026-12-09T12:00:00Z");
+    harness.setNow(startTime);
+
+    let rejectZombie!: (err: Error) => void;
+    const zombieInFlight = new Promise<ExtractReferencesResponse>((_resolve, reject) => {
+        rejectZombie = reject;
+    });
+    let zombieStarted!: () => void;
+    const zombieReachedParser = new Promise<void>((resolve) => {
+        zombieStarted = resolve;
+    });
+
+    let callCount = 0;
+    harness.setExtractImpl(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+            zombieStarted();
+            return zombieInFlight;
+        }
+        return {
+            status: "completed",
+            parserName: "regex",
+            parserVersion: null,
+            sourceFormat: "pdf",
+            usedCachedPdf: false,
+            pageCount: 1,
+            warnings: [],
+            references: [],
+        };
+    });
+
+    const zombiePromise = extractSubmissionVersionReferencesService(harness.deps, 1);
+    await zombieReachedParser;
+
+    harness.setNow(new Date(startTime.getTime() + 181_000));
+    const reclaimed = await extractSubmissionVersionReferencesService(harness.deps, 1);
+    assert.equal(reclaimed.success, true);
+
+    rejectZombie(new Error("zombie socket hang up"));
+    const zombieRes = await zombiePromise;
+    assert.equal(zombieRes.success, false);
+    assert.match(harness.getState().runs[0]?.errorMessage ?? "", /lease expired/i);
+    assert.equal(harness.getState().runs[1]?.status, "completed");
+});
+
+
+test("Publishing extraction: hashes legacy accepted files and binds GROBID to the accepted version", async () => {
+    assert.equal(sha256Bytes(Buffer.from("abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const manuscriptBytes = Buffer.from("accepted manuscript bytes");
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "accepted" }]]),
+        acceptedVersionIds: new Map([[1, 10]]),
+        files: [{
+            id: 200,
+            versionId: 10,
+            fileType: "mainManuscript",
+            fileUrl: "/uploads/accepted.docx",
+            originalName: "accepted.docx",
+            fileSize: manuscriptBytes.length,
+            contentSha256: null,
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, true);
+    assert.equal(harness.grobidCalls.length, 1);
+    assert.equal(harness.grobidCalls[0]?.fileUrl, "/uploads/accepted.docx");
+    assert.equal(harness.grobidCalls[0]?.expectedSha256, sha256Bytes(manuscriptBytes));
+    assert.equal(harness.getState().files[0]?.contentSha256, sha256Bytes(manuscriptBytes));
+    assert.equal(harness.getState().runs[0]?.parserName, "grobid");
+    assert.equal(harness.getState().references[0]?.verificationStatus, "unverified");
+
+    const candidate = result.success ? result.data?.references[0] : null;
+    assert.ok(candidate);
+    const reviewed = await reviewSubmissionReferenceService(harness.deps, {
+        submissionId: 1,
+        referenceId: candidate.id,
+        verificationStatus: "confirmed",
+        title: "Verified reference title",
+        authorsText: "A. Researcher",
+        year: 2022,
+    });
+    assert.equal(reviewed.success, true);
+    assert.equal(harness.getState().references[0]?.verificationStatus, "confirmed");
+});
+
+test("Publishing extraction: rejects manuscripts that are not accepted or published", async () => {
+    const harness = createInMemoryHarness();
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, false);
+    assert.equal(harness.grobidCalls.length, 0);
+    assert.equal(harness.getState().runs.length, 0);
+});
+
+test("Publishing extraction: refuses to run without an immutable accepted-version binding", async () => {
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "accepted" }]]),
+    });
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, false);
+    assert.equal(harness.grobidCalls.length, 0);
+    assert.equal(harness.getState().runs.length, 0);
+});
+
+
+test("Publishing extraction: does not save candidates if accepted version changes during GROBID", async () => {
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "accepted" }]]),
+        acceptedVersionIds: new Map([[1, 10]]),
+        files: [{
+            id: 200,
+            versionId: 10,
+            fileType: "mainManuscript",
+            fileUrl: "/uploads/accepted.docx",
+            originalName: "accepted.docx",
+            fileSize: 128,
+            contentSha256: null,
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+    harness.setExtractImpl(async () => {
+        harness.setAcceptedVersion(1, 11);
+        return {
+            status: "completed",
+            parserName: "grobid",
+            parserVersion: null,
+            sourceFormat: "docx",
+            usedCachedPdf: false,
+            pageCount: 1,
+            warnings: [],
+            references: [{
+                sequenceNumber: 1,
+                rawText: "Candidate reference",
+                title: "Candidate reference",
+                authors: [],
+                year: 2024,
+                journalOrConference: null,
+                publisher: null,
+                volume: null,
+                issue: null,
+                pages: null,
+                doi: null,
+                normalizedDoi: null,
+                isbn: null,
+                issn: null,
+                url: null,
+                sourceLocation: "page:1",
+                confidence: 0.8,
+                warnings: [],
+            }],
+        };
+    });
+
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", /accepted production version changed/);
+    assert.equal(harness.getState().references.length, 0);
+    assert.equal(harness.getState().runs[0]?.status, "failed");
+});
+
+test("Publishing extraction: rejects a manuscript whose stored checksum changes during GROBID", async () => {
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "accepted" }]]),
+        acceptedVersionIds: new Map([[1, 10]]),
+        files: [{
+            id: 200,
+            versionId: 10,
+            fileType: "mainManuscript",
+            fileUrl: "/uploads/accepted.docx",
+            originalName: "accepted.docx",
+            fileSize: 128,
+            contentSha256: "a".repeat(64),
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+    harness.setExtractImpl(async () => {
+        const file = harness.getState().files.find((item) => item.id === 200);
+        if (file) file.contentSha256 = "b".repeat(64);
+        return {
+            status: "completed",
+            parserName: "grobid",
+            parserVersion: null,
+            sourceFormat: "docx",
+            usedCachedPdf: false,
+            pageCount: 1,
+            warnings: [],
+            references: [],
+        };
+    });
+
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, false);
+    assert.match(result.error ?? "", /file or checksum changed/);
+    assert.equal(harness.getState().references.length, 0);
+    assert.equal(harness.getState().runs[0]?.status, "failed");
+});
+
+test("Publishing extraction: forwards a cached PDF only with its own valid checksum", async () => {
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "accepted" }]]),
+        acceptedVersionIds: new Map([[1, 10]]),
+        files: [
+            {
+                id: 200,
+                versionId: 10,
+                fileType: "mainManuscript",
+                fileUrl: "/uploads/accepted.docx",
+                originalName: "accepted.docx",
+                fileSize: 128,
+                contentSha256: "a".repeat(64),
+                createdAt: new Date("2026-12-01T00:00:00Z"),
+            },
+            {
+                id: 201,
+                versionId: 10,
+                fileType: "pdfVersion",
+                fileUrl: "/uploads/accepted.pdf",
+                originalName: "accepted.pdf",
+                fileSize: 256,
+                contentSha256: "c".repeat(64),
+                createdAt: new Date("2026-12-01T00:00:00Z"),
+            },
+        ],
+        blindingChecks: [],
+    });
+
+    const result = await extractAcceptedSubmissionReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, true);
+    assert.equal(harness.grobidCalls[0]?.cachedPdfUrl, "/uploads/accepted.pdf");
+    assert.equal(harness.grobidCalls[0]?.expectedCachedPdfSha256, "c".repeat(64));
+});
+
+
+test("Archive extraction: hashes the published PDF, stores candidates, and keeps them unverified", async () => {
+    const pdfBytes = Buffer.from("accepted manuscript bytes");
+    const harness = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "published" }]]),
+        files: [{
+            id: 201,
+            versionId: 10,
+            fileType: "pdfVersion",
+            fileUrl: "/published/article-1.pdf",
+            originalName: "article-1.pdf",
+            fileSize: pdfBytes.length,
+            contentSha256: null,
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+
+    const result = await extractPublishedArchiveReferencesService(harness.deps, 1);
+
+    assert.equal(result.success, true);
+    assert.equal(harness.storageCalls.length, 1);
+    assert.equal(harness.storageCalls[0]?.fileUrl, "/published/article-1.pdf");
+    assert.equal(harness.storageCalls[0]?.expectedSha256, sha256Bytes(pdfBytes));
+    assert.equal(harness.getState().files[0]?.contentSha256, sha256Bytes(pdfBytes));
+    assert.equal(harness.getState().runs[0]?.parserName, "regex");
+    assert.equal(harness.getState().references[0]?.verificationStatus, "unverified");
+    assert.equal(harness.getState().references[0]?.rawText, "Smith, J. (2020). Study on peer review. Journal of Tests.");
+});
+
+test("Archive extraction: rejects non-published submissions and never falls back to the manuscript", async () => {
+    const notPublished = createInMemoryHarness();
+    const rejectedStatus = await extractPublishedArchiveReferencesService(notPublished.deps, 1);
+    assert.equal(rejectedStatus.success, false);
+    assert.equal(notPublished.getState().runs.length, 0);
+    assert.equal(notPublished.storageCalls.length, 0);
+
+    const noPublishedPdf = createInMemoryHarness({
+        submissions: new Map([[1, { id: 1, status: "published" }]]),
+        files: [{
+            id: 200,
+            versionId: 10,
+            fileType: "mainManuscript",
+            fileUrl: "/uploads/article-1.docx",
+            originalName: "article-1.docx",
+            fileSize: 100,
+            contentSha256: null,
+            createdAt: new Date("2026-12-01T00:00:00Z"),
+        }],
+        blindingChecks: [],
+    });
+    const rejectedSource = await extractPublishedArchiveReferencesService(noPublishedPdf.deps, 1);
+    assert.equal(rejectedSource.success, false);
+    assert.match(rejectedSource.error ?? "", /No published PDF/);
+    assert.equal(noPublishedPdf.getState().runs.length, 0);
+    assert.equal(noPublishedPdf.storageCalls.length, 0);
 });

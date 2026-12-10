@@ -15,6 +15,7 @@ import { getPaperById } from "@/actions/archives";
 import { getSubmissionById } from "@/actions/submissions";
 import { getSettingsData } from "@/actions/settings";
 import { generateCrossRefXml } from "@/lib/crossref-generator";
+import { getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
 import { getCrossrefConfig, getZenodoConfig } from "@/lib/doi-config";
 import { isValidDoi, normalizeDoi } from "@/lib/doi-config";
 import { logSubmissionEvent } from "@/lib/event-log";
@@ -181,11 +182,18 @@ export async function depositToCrossref(
         paper.doi = normalizedDoi;
         const batchId = `cr-${Date.now()}-${paper.paperId}`;
 
+        // Deposit citation metadata only from the immutable approved production reference snapshot.
+        const approvedArtifact = await getApprovedProductionArtifactForSubmission(paper.id);
+        const citationsByPaperId = approvedArtifact
+            ? new Map([[paper.paperId, approvedArtifact.references]])
+            : undefined;
+
         // Generate CrossRef XML
         const xml = generateCrossRefXml({
             settings,
             papers: [paper],
             batchId,
+            ...(citationsByPaperId ? { citationsByPaperId } : {}),
         });
 
         const claim = await db.transaction(async (tx) => {

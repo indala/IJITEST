@@ -37,6 +37,7 @@ import { SubmissionTimeline } from "@/features/submissions/components/Submission
 import { BlindingVerificationPanel } from "@/features/submissions/components/BlindingVerificationPanel";
 import { ReferenceExtractionPanel } from "@/features/submissions/components/ReferenceExtractionPanel";
 import { SubmissionDecisionActions } from "@/features/submissions/components/SubmissionDecisionActions";
+import { ProductionWorkspacePanel } from "@/features/production/components/ProductionWorkspacePanel";
 
 interface SubmissionDetailContainerProps {
     role: Extract<UserRole, "admin" | "editor">;
@@ -543,6 +544,14 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                                 </CardContent>
                                             </Card>
                                         </div>
+                                    )}
+
+                                    {(submission.status === 'accepted' || submission.status === 'published') && (
+                                        <ProductionWorkspacePanel
+                                            submissionId={submission.id}
+                                            submissionStatus={submission.status}
+                                            role={role}
+                                        />
                                     )}
 
                                     {submission.status === 'accepted' && (!submission.payment || ['paid', 'verified', 'waived'].includes(submission.payment.status)) && (

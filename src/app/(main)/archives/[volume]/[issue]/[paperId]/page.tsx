@@ -1,10 +1,13 @@
-import { getPaperById, getPublishedPapers, getRelatedArticles } from "@/actions/archives";
+import { getPaperById, getPublishedPapers, getRelatedArticles, getPublishedArchiveReferences } from "@/actions/archives";
 import PageHeader from "@/components/layout/PageHeader";
 import PaperDetailClient from "@/features/archives/components/PaperDetailClient";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { Metadata } from 'next';
 import { getSettingsData } from '@/actions/settings';
 import { JsonLd } from "@/components/shared/JsonLd";
+import { getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
+import { getServerSession } from "@/lib/auth";
 
 import { type PublishedPaperUI, type PaperDetailParams } from "@/db/types";
 
@@ -52,8 +55,8 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
     const description = rawAbstract.length > 155
         ? `${rawAbstract.slice(0, 155).replace(/\s+\S*$/, '')}...`
         : rawAbstract;
-    const canonicalUrl = `${baseUrl}/archives/${volume}/${issue}/${canonicalPaperId}`;
-    const pdfFullUrl = paper.pdfUrl ? `${canonicalUrl}/pdf` : '';
+    const canonicalUrl = `${baseUrl}/article/${canonicalPaperId.toLowerCase()}`;
+    const pdfFullUrl = paper.pdfUrl ? `${baseUrl}/archives/${volume}/${issue}/${canonicalPaperId}/pdf` : '';
     const authorInstitutions = Array.isArray(paper.coAuthors) && paper.coAuthors.length > 0
         ? (paper.coAuthors.map(a => a.institution).filter(Boolean) as string[])
         : (paper.affiliation && paper.affiliation !== 'N/A' ? [paper.affiliation] : []);
@@ -172,6 +175,7 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
 }
 
 export default async function PaperDetailPage({ params }: { params: Promise<PaperDetailParams> }) {
+    await connection();
     const { volume, issue, paperId } = await params;
 
     const canonicalPaperId = paperId.toUpperCase();
@@ -192,7 +196,12 @@ export default async function PaperDetailPage({ params }: { params: Promise<Pape
     const rawBaseUrl = settings['journalWebsite'] || 'https://ijitest.org';
     const baseUrl = rawBaseUrl.startsWith('http') ? rawBaseUrl.replace(/\/$/, '') : `https://${rawBaseUrl.replace(/\/$/, '')}`;
     const pdfFullUrl = paper.pdfUrl ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`) : '';
-    const canonicalUrl = `${baseUrl}/archives/${volume}/${issue}/${canonicalPaperId}`;
+    const canonicalUrl = `${baseUrl}/article/${canonicalPaperId.toLowerCase()}`;
+    const [approvedArtifact, archiveReferencesRes, session] = await Promise.all([
+        getApprovedProductionArtifactForSubmission(paper.id),
+        getPublishedArchiveReferences(paper.id),
+        getServerSession(),
+    ]);
 
     return (
         <div className="bg-muted/15 min-h-screen pb-12">
@@ -214,6 +223,10 @@ export default async function PaperDetailPage({ params }: { params: Promise<Pape
                     coAuthors: paper.coAuthors ?? null
                 }}
                 relatedArticles={relatedRes.success ? (relatedRes.data ?? []) : []}
+                approvedJatsXml={approvedArtifact?.xml}
+                archiveReferenceRun={archiveReferencesRes.success ? archiveReferencesRes.data?.run ?? null : null}
+                archiveReferences={archiveReferencesRes.success ? archiveReferencesRes.data?.references ?? [] : []}
+                canManageReferences={session?.user.role === 'admin' || session?.user.role === 'editor'}
             />
 
             <JsonLd

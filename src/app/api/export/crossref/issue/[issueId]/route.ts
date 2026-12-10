@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getIssuePapersByIssueId } from "@/actions/archives";
 import { getSettingsData } from "@/actions/settings";
 import { generateCrossRefXml } from "@/lib/crossref-generator";
+import { getApprovedProductionArtifactsForSubmissions } from "@/features/production/server/approved-production-artifact";
 import { normalizeDoiPrefix } from "@/lib/doi-format";
 
 export async function GET(
@@ -38,9 +39,17 @@ export async function GET(
             return new NextResponse("No published papers in this issue have an official CrossRef DOI assigned", { status: 400 });
         }
 
+        const approvedArtifacts = await getApprovedProductionArtifactsForSubmissions(crossrefPapers.map((paper) => paper.id));
+        const citationsByPaperId = new Map<string, import("@/db/types").ProductionReferenceSnapshot[]>();
+        for (const paper of crossrefPapers) {
+            const artifact = approvedArtifacts.get(paper.id);
+            if (artifact) citationsByPaperId.set(paper.paperId, artifact.references);
+        }
+
         const xml = generateCrossRefXml({
             settings,
             papers: crossrefPapers,
+            citationsByPaperId,
             issue: {
                 volumeNumber: issue.volumeNumber,
                 issueNumber: issue.issueNumber,

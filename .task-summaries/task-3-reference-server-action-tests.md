@@ -87,6 +87,22 @@ All commands executed in `Z:\projects\IJITEST Main\IJITEST` after final code edi
 
 ## 7. Remaining Risks
 
-- Migration `0017_reference_excluded.sql` remains intentionally unapplied; `excluded` stays blocked at both UI and server-action layers until explicitly approved and applied.
+- Migration `0017_reference_excluded.sql` and `0018_reference_extraction_lease.sql` remain intentionally unapplied; `excluded` stays blocked at both UI and server-action layers until explicitly approved and applied.
 - Live MySQL integration tests for `reference_extraction_runs` are not part of the no-DB `pnpm test` script.
-- Stale pending-run recovery is designed only (not implemented in this task).
+
+## 8. Phase 1 Closeout Addendum (Stale Pending-Run Recovery & Build Verification)
+
+- **Branch & HEAD**: `dev` at `55a5a819302200319c6c12fcffb438b8ae4fb90c` (`storage-service` on `dev` at `58695bf9a048417bbed839b678c75e4e6ebef940`, clean).
+- **Implemented locally (uncommitted on `dev`)**:
+  - `src/db/schema.ts`: Added `claimToken` (`varchar(64)`), `leaseExpiresAt` (`timestamp`), and `idx_ref_run_version_status_lease`.
+  - `drizzle/0018_reference_extraction_lease.sql` & `drizzle/meta/_journal.json`: Added and journaled migration `0018` (not applied to DB).
+  - `src/features/submissions/lib/reference-review-policy.ts`: Added `REFERENCE_EXTRACTION_LEASE_TTL_MS = 180_000` and `isReferenceExtractionLeaseActive()`.
+  - `src/features/submissions/lib/reference-extraction-service.ts` & `src/actions/references.ts`: Implemented leased claim, claim-time reclaim of expired pending runs, and `claimToken` fencing on completion and failure paths.
+  - `src/features/submissions/lib/reference-review-policy.test.ts` & `src/features/submissions/lib/reference-extraction-service.test.ts`: Added lease-activity unit tests and Group I recovery/fencing tests.
+- **Final Verified Validation Results**:
+  - `pnpm test`: **exited 0** — **131 passed, 0 failed** (including Group I recovery & fencing tests and lease policy tests).
+  - `pnpm typecheck` (`tsc --noEmit`): **exited 0**.
+  - `pnpm exec eslint src/actions/references.ts src/features/submissions/lib/reference-review-policy.ts src/features/submissions/lib/reference-review-policy.test.ts src/features/submissions/lib/reference-extraction-service.ts src/features/submissions/lib/reference-extraction-service.test.ts --max-warnings=0`: **exited 0**.
+  - `pnpm exec drizzle-kit check`: **exited 0** (`Everything's fine`).
+  - `git diff --check`: **exited 0**.
+  - `pnpm build` (`next build --webpack`): **exited 0** (`Compiled successfully in 21.2s`, `Finished TypeScript in 14.0s`, duration `55s`).

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPaperById } from "@/actions/archives";
 import { getSettingsData } from "@/actions/settings";
 import { generateCrossRefXml } from "@/lib/crossref-generator";
+import { getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
 
 export async function GET(
     _request: NextRequest,
@@ -27,9 +28,14 @@ export async function GET(
             return new NextResponse("Paper does not have an assigned DOI", { status: 400 });
         }
 
+        const approvedArtifact = await getApprovedProductionArtifactForSubmission(paper.id);
+        const citationsByPaperId = approvedArtifact
+            ? new Map([[paper.paperId, approvedArtifact.references]])
+            : undefined;
         const xml = generateCrossRefXml({
             settings,
             papers: [paper],
+            ...(citationsByPaperId ? { citationsByPaperId } : {}),
         });
 
         return new NextResponse(xml, {

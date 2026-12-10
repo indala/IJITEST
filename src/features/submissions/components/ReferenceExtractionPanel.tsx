@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+    extractAcceptedSubmissionReferences,
     extractSubmissionVersionReferences,
     getSubmissionVersionReferences,
     reviewSubmissionReference,
@@ -17,6 +18,7 @@ import type { ReferenceExtractionRun, SubmissionReference } from "@/db/types";
 interface ReferenceExtractionPanelProps {
     submissionId: number;
     versionId: number;
+    mode?: "review" | "publishing";
 }
 
 type ReferenceEdit = {
@@ -58,6 +60,7 @@ function toReferenceEdits(references: SubmissionReference[]): Record<number, Ref
 export function ReferenceExtractionPanel({
     submissionId,
     versionId,
+    mode = "review",
 }: ReferenceExtractionPanelProps) {
     const [run, setRun] = useState<ReferenceExtractionRun | null>(null);
     const [references, setReferences] = useState<SubmissionReference[]>([]);
@@ -107,7 +110,9 @@ export function ReferenceExtractionPanel({
     const handleExtract = async () => {
         setExtracting(true);
         try {
-            const result = await extractSubmissionVersionReferences(submissionId, versionId);
+            const result = mode === "publishing"
+                ? await extractAcceptedSubmissionReferences(submissionId)
+                : await extractSubmissionVersionReferences(submissionId, versionId);
             if (result.success === false) {
                 toast.error(result.error);
                 return;
@@ -190,10 +195,12 @@ export function ReferenceExtractionPanel({
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
                             <FileSearch className="w-4 h-4 text-primary" />
-                            <h3 className="font-semibold text-sm">Review-stage reference candidates</h3>
+                            <h3 className="font-semibold text-sm">{mode === "publishing" ? "Accepted-manuscript reference candidates" : "Review-stage reference candidates"}</h3>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            Extracted from the hash-verified reviewer PDF. Candidates remain separate from the bibliography in the reviewer PDF.
+                            {mode === "publishing"
+                                ? "Extracted from the accepted manuscript using private GROBID. Candidates remain unverified until editorial review."
+                                : "Extracted from the hash-verified reviewer PDF. Candidates remain separate from the bibliography in the reviewer PDF."}
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -203,7 +210,7 @@ export function ReferenceExtractionPanel({
                         </Button>
                         <Button type="button" size="sm" onClick={() => void handleExtract()} disabled={extracting || loading || savingReferenceId !== null}>
                             {extracting ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <FileSearch className="w-3.5 h-3.5 mr-1.5" />}
-                            Extract
+                            {mode === "publishing" ? "Extract with GROBID" : "Extract"}
                         </Button>
                     </div>
                 </div>
@@ -227,7 +234,7 @@ export function ReferenceExtractionPanel({
                             {run.completedAt && <span>Processed {new Date(run.completedAt).toLocaleString()}</span>}
                         </div>
                         {references.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No candidates were detected. Inspect the bibliography in the reviewer PDF manually.</p>
+                            <p className="text-sm text-muted-foreground">No candidates were detected. Inspect the bibliography in the {mode === "publishing" ? "accepted manuscript" : "reviewer PDF"} manually.</p>
                         ) : references.map((reference) => {
                             const edit = edits[reference.id] || toReferenceEdit(reference);
                             const busy = savingReferenceId === reference.id;
@@ -237,7 +244,7 @@ export function ReferenceExtractionPanel({
                                         <span className="text-xs font-semibold">Candidate {reference.sequenceNumber}</span>
                                         <div className="flex items-center gap-2">
                                             <Badge variant="outline">{reference.verificationStatus}</Badge>
-                                            <Badge variant="outline">{Math.round(reference.confidence * 100)}% heuristic confidence</Badge>
+                                            <Badge variant="outline">{Math.round(reference.confidence * 100)}% {mode === "publishing" ? "parser" : "heuristic"} confidence</Badge>
                                         </div>
                                     </div>
                                     <div className="rounded-md bg-muted/30 p-3 space-y-1">

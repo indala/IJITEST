@@ -73,6 +73,19 @@ const extractReferencesResponseSchema = z.object({
     references: z.array(extractedReferenceSchema),
 });
 
+const jatsValidationResponseSchema = z.object({
+    success: z.literal(true),
+    valid: z.boolean(),
+    validatorName: z.string(),
+    schemaVersion: z.string(),
+    issues: z.array(z.object({
+        code: z.string(),
+        severity: z.enum(['error', 'warning']),
+        message: z.string(),
+        path: z.string().optional(),
+    })),
+});
+
 const grobidHealthResponseSchema = z.object({
     configured: z.boolean(),
     healthy: z.boolean(),
@@ -465,13 +478,20 @@ export class StorageServiceClient {
 
     async extractReferences(
         inputUrl: string,
+        expectedSha256: string,
         cachedPdfUrl?: string | null,
+        expectedCachedPdfSha256?: string | null,
     ): Promise<ExtractReferencesResponse> {
         const query: Record<string, string> = {
             inputPath: getRelativePath(inputUrl),
+            expectedSha256,
         };
         if (cachedPdfUrl) {
+            if (!expectedCachedPdfSha256) {
+                throw new Error('expectedCachedPdfSha256 is required when cachedPdfUrl is supplied.');
+            }
             query['cachedPdfPath'] = getRelativePath(cachedPdfUrl);
+            query['expectedCachedPdfSha256'] = expectedCachedPdfSha256;
         }
 
         const { timeoutMs } = this.connection;
@@ -505,6 +525,17 @@ export class StorageServiceClient {
             'regex reference extraction',
         );
     }
+    async validateJats(inputUrl: string, expectedSha256: string) {
+        const response = await this.request(
+            'process/validate-jats',
+            { method: 'POST' },
+            { inputPath: getRelativePath(inputUrl), expectedSha256 },
+            Math.max(this.connection.timeoutMs, 120_000),
+        );
+        await this.ensureSuccess(response, 'JATS validation');
+        return parseJsonResponse(response, jatsValidationResponseSchema, 'JATS validation');
+    }
+
     async getGrobidHealth(): Promise<GrobidHealthResponse> {
         const response = await this.request('process/grobid-health');
         await this.ensureSuccess(response, 'GROBID health check');
