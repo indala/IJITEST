@@ -183,13 +183,26 @@ export function SemanticScholarLogo({ className = "h-7 w-auto" }: { className?: 
     );
 }
 
+export function OpenAlexLogo({ className = "h-7 w-auto" }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 180 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-label="OpenAlex">
+            <circle cx="22" cy="24" r="13" fill="#0F172A" opacity="0.08" />
+            <circle cx="22" cy="24" r="7" stroke="#0F172A" strokeWidth="2.5" />
+            <circle cx="22" cy="24" r="2.5" fill="#EA580C" />
+            <text x="42" y="29" fontFamily="system-ui, -apple-system, sans-serif" fontSize="19" fontWeight="800" fill="#0F172A" letterSpacing="-0.4">
+                Open<tspan fill="#EA580C">Alex</tspan>
+            </text>
+        </svg>
+    );
+}
+
 export const INDEXING_PARTNERS = [
     {
         name: "Crossref",
         Component: CrossrefLogo,
         category: "Digital Object Identifiers",
         status: "Active Registration",
-        link: "https://www.crossref.org",
+        link: "https://search.crossref.org/search/works?q=ijitest&from_ui=yes",
         verified: true
     },
     {
@@ -213,6 +226,15 @@ export const INDEXING_PARTNERS = [
         Component: GoogleScholarLogo,
         category: "Citation Index & Discovery",
         status: "Automated Metadata",
+        link: "https://scholar.google.com/scholar?hl=en&scisbd=1&as_sdt=0%2C5&q=site%3Aijitest.org",
+        verified: true
+    },
+    {
+        name: "OpenAlex",
+        Component: OpenAlexLogo,
+        category: "Open Bibliographic Catalog",
+        status: "Indexed Source",
+        link: "https://openalex.org/sources/S7407121890",
         verified: true
     },
     {
@@ -236,14 +258,6 @@ export const INDEXING_PARTNERS = [
         category: "Academic Scientific Journals",
         status: "Under Evaluation",
         link: "https://www.citefactor.org",
-        verified: false
-    },
-    {
-        name: "SJIFactor",
-        Component: SjifLogo,
-        category: "Scientific Journal Impact Factor",
-        status: "SJIF ID: 25877",
-        link: "https://sjifactor.com/passport.php?id=25877",
         verified: false
     },
     {

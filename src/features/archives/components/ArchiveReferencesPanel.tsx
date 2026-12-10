@@ -76,19 +76,17 @@ export function ArchiveReferencesPanel({
                             : "References cited in the published article."}
                     </p>
                 </div>
-                {canManageReferences && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                            Google Scholar <ExternalLink className="h-3 w-3" />
-                        </a>
-                        <a href={`https://search.crossref.org/search/works?q=${encodeURIComponent(paperDoi || paperTitle)}&from_ui=yes`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                            Crossref <ExternalLink className="h-3 w-3" />
-                        </a>
-                        <a href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
-                            Semantic Scholar <ExternalLink className="h-3 w-3" />
-                        </a>
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                        Google Scholar <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <a href={`https://search.crossref.org/search/works?q=${encodeURIComponent(paperDoi || paperTitle)}&from_ui=yes`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                        Crossref <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <a href={`https://www.semanticscholar.org/search?q=${encodeURIComponent(paperTitle)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-primary">
+                        Semantic Scholar <ExternalLink className="h-3 w-3" />
+                    </a>
+                </div>
                 {canManageReferences && (
                     <button
                         type="button"
