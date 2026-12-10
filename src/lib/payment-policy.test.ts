@@ -15,6 +15,7 @@ import {
     canTransitionPaymentStatus,
     hasReviewerBlockedFileOverlap,
     isApcEligibleSubmissionStatus,
+    isPaymentPortalEligibleSubmissionStatus,
     isValidBankTransferReference,
 } from "./payment-policy";
 
@@ -33,7 +34,7 @@ test("allows only the intended payment status transitions", () => {
     assert.equal(canTransitionPaymentStatus("pending", "waived"), false);
 });
 
-test("APC eligibility follows editorial acceptance, never payment state", () => {
+test("APC invoice creation follows formal editorial acceptance", () => {
     assert.equal(isApcEligibleSubmissionStatus("submitted"), false);
     assert.equal(isApcEligibleSubmissionStatus("underReview"), false);
     assert.equal(isApcEligibleSubmissionStatus("revisionRequested"), false);
@@ -41,6 +42,15 @@ test("APC eligibility follows editorial acceptance, never payment state", () => 
     assert.equal(isApcEligibleSubmissionStatus("accepted"), true);
     assert.equal(isApcEligibleSubmissionStatus("published"), true);
     assert.equal(isApcEligibleSubmissionStatus("paymentPending"), false);
+});
+
+test("legacy paymentPending submissions can still access the payment portal", () => {
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("submitted"), false);
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("underReview"), false);
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("rejected"), false);
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("accepted"), true);
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("published"), true);
+    assert.equal(isPaymentPortalEligibleSubmissionStatus("paymentPending"), true);
 });
 
 test("validates optional bank transfer references without treating them as settlement", () => {

@@ -10,11 +10,12 @@ interface SmtpErrorInfo {
 }
 
 const allowInsecureTls = process.env["SMTP_ALLOW_INSECURE_TLS"] === 'true';
+const smtpPort = Number.parseInt(process.env["SMTP_PORT"] || '465', 10);
 
 const transporter = nodemailer.createTransport({
     host: process.env["SMTP_HOST"],
-    port: parseInt(process.env["SMTP_PORT"] || '465'),
-    secure: true, // true for 465, false for other ports
+    port: smtpPort,
+    secure: smtpPort === 465, // Implicit TLS on 465; STARTTLS negotiation on other ports
     auth: {
         user: process.env["SMTP_USER"],
         pass: process.env["SMTP_PASS"],
@@ -25,6 +26,10 @@ const transporter = nodemailer.createTransport({
         rejectUnauthorized: !allowInsecureTls
     }
 });
+
+type EmailSendResult =
+    | { success: true; messageId: string }
+    | { success: false; error: string };
 
 interface SendEmailProps {
     to: string;
@@ -40,7 +45,7 @@ interface SendEmailProps {
     headers?: Record<string, string>;
 }
 
-export async function sendEmail({ to, subject, text, html, attachments, headers }: SendEmailProps) {
+export async function sendEmail({ to, subject, text, html, attachments, headers }: SendEmailProps): Promise<EmailSendResult> {
     try {
         const info = await transporter.sendMail({
             from: `"${process.env["EMAIL_FROM_NAME"] || 'IJITEST Editor'}" <${process.env["EMAIL_FROM"]}>`,
@@ -52,7 +57,14 @@ export async function sendEmail({ to, subject, text, html, attachments, headers 
             headers,
         });
 
-        console.log("Message sent: %s", info.messageId);
+        const recipientAccepted = Array.isArray(info.accepted) &&
+            info.accepted.some((recipient) => recipient.toLowerCase() === to.toLowerCase());
+        if (!recipientAccepted) {
+            console.error("SMTP server did not accept the recipient:", to, info.rejected);
+            return { success: false, error: "The mail server did not accept the recipient address." };
+        }
+
+        console.log("Message accepted by SMTP server: %s", info.messageId);
         return { success: true, messageId: info.messageId };
     } catch (error) {
         console.error("--- SMTP Error Diagnosis ---");
@@ -70,13 +82,18 @@ export async function sendEmail({ to, subject, text, html, attachments, headers 
 
 /**
  * Send an email with automatic retry (up to 3 attempts, exponential backoff).
- * Logs failures but never throws - safe for fire-and-forget usage.
+ * Returns the final SMTP acceptance result so callers can report failures accurately.
+ * Callers that intentionally run in the background may ignore the returned result.
  */
-export async function sendEmailWithRetry(props: SendEmailProps, context?: string): Promise<void> {
+export async function sendEmailWithRetry(props: SendEmailProps, context?: string): Promise<EmailSendResult> {
     const label = context ? "[" + context + "]" : "";
+    let lastError = "Failed to send email. Please try again later.";
+
     for (let attempt = 1; attempt <= 3; attempt++) {
         const result = await sendEmail(props);
-        if (result.success) return;
+        if (result.success) return result;
+        lastError = result.error;
+
         if (attempt < 3) {
             const delay = Math.min(1000 * Math.pow(2, attempt - 1), 4000);
             console.warn("[Email Retry " + label + "] attempt " + attempt + "/3 failed, retrying in " + delay + "ms");
@@ -85,6 +102,8 @@ export async function sendEmailWithRetry(props: SendEmailProps, context?: string
             console.error("[Email permanently failed]", label, result.error);
         }
     }
+
+    return { success: false, error: lastError };
 }
 
 import {

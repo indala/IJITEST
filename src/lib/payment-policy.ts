@@ -36,6 +36,11 @@ export function isApcEligibleSubmissionStatus(status: string): boolean {
     return status === "accepted" || status === "published";
 }
 
+/** Legacy paymentPending records remain eligible for author payment-portal verification. */
+export function isPaymentPortalEligibleSubmissionStatus(status: string): boolean {
+    return status === "accepted" || status === "published" || status === "paymentPending";
+}
+
 export function isValidBankTransferReference(reference: string): boolean {
     return reference.length === 0 || /^[A-Za-z0-9/-]{6,100}$/.test(reference);
 }
