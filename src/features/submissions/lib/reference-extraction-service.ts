@@ -138,6 +138,12 @@ export async function extractSubmissionVersionReferencesService(
     try {
         const session = await deps.getSession();
         if (!session?.user || !isReferenceStaffRole(session.user.role)) {
+            console.warn("[Archive Reference Extraction Rejected]", {
+                submissionId,
+                hasSession: Boolean(session?.user),
+                role: session?.user?.role ?? null,
+                reason: "unauthorized",
+            });
             return actionError("Unauthorized");
         }
         const userId = session.user.id;
@@ -210,7 +216,13 @@ export async function extractSubmissionVersionReferencesService(
                 fileSha256: reviewerPdfCheck!.fileSha256,
             };
         });
-        if ("error" in claim) return actionError(claim.error);
+        if ("error" in claim) {
+            console.warn("[Archive Reference Extraction Claim Rejected]", {
+                submissionId,
+                reason: claim.error,
+            });
+            return actionError(claim.error);
+        }
 
         const { runId, claimToken, version, reviewerPdf, fileSha256 } = claim;
 
@@ -304,6 +316,12 @@ export async function getSubmissionVersionReferencesService(
     try {
         const session = await deps.getSession();
         if (!session?.user || !isReferenceStaffRole(session.user.role)) {
+            console.warn("[Archive Reference Extraction Rejected]", {
+                submissionId,
+                hasSession: Boolean(session?.user),
+                role: session?.user?.role ?? null,
+                reason: "unauthorized",
+            });
             return actionError("Unauthorized");
         }
 
@@ -433,6 +451,12 @@ export async function extractAcceptedSubmissionReferencesService(
     try {
         const session = await deps.getSession();
         if (!session?.user || !isReferenceStaffRole(session.user.role)) {
+            console.warn("[Archive Reference Extraction Rejected]", {
+                submissionId,
+                hasSession: Boolean(session?.user),
+                role: session?.user?.role ?? null,
+                reason: "unauthorized",
+            });
             return actionError("Unauthorized");
         }
         if (!deps.extractReferencesGrobid || !deps.downloadFile) {
@@ -501,7 +525,13 @@ export async function extractAcceptedSubmissionReferencesService(
                 cachedPdf: useCachedPdf ? cachedPdf : null,
             };
         });
-        if ("error" in claim) return actionError(claim.error);
+        if ("error" in claim) {
+            console.warn("[Archive Reference Extraction Claim Rejected]", {
+                submissionId,
+                reason: claim.error,
+            });
+            return actionError(claim.error);
+        }
 
         const { runId, claimToken, versionId, sourceFile, cachedPdf } = claim;
 
@@ -617,6 +647,12 @@ export async function extractPublishedArchiveReferencesService(
     try {
         const session = await deps.getSession();
         if (!session?.user || !isReferenceStaffRole(session.user.role)) {
+            console.warn("[Archive Reference Extraction Rejected]", {
+                submissionId,
+                hasSession: Boolean(session?.user),
+                role: session?.user?.role ?? null,
+                reason: "unauthorized",
+            });
             return actionError("Unauthorized");
         }
         if (!deps.downloadFile) {
@@ -676,7 +712,13 @@ export async function extractPublishedArchiveReferencesService(
 
             return { runId, claimToken, version, publishedPdf, sourceSha256 };
         });
-        if ("error" in claim) return actionError(claim.error);
+        if ("error" in claim) {
+            console.warn("[Archive Reference Extraction Claim Rejected]", {
+                submissionId,
+                reason: claim.error,
+            });
+            return actionError(claim.error);
+        }
 
         const { runId, claimToken, version, publishedPdf } = claim;
         try {
@@ -754,8 +796,14 @@ export async function extractPublishedArchiveReferencesService(
             deps.revalidateSubmissionPaths(submissionId);
             return actionSuccess({ run: savedRun, references: savedReferences });
         } catch (error) {
-            await deps.markRunFailedOutsideTx(runId, claimToken, getErrorMessage(error));
-            throw error;
+            const message = getErrorMessage(error);
+            console.error("[Archive Reference Extraction Failed]", {
+                submissionId,
+                runId,
+                message,
+            });
+            await deps.markRunFailedOutsideTx(runId, claimToken, message);
+            return actionError(message);
         }
     } catch (error) {
         return serverError(error, "extract published archive references");
