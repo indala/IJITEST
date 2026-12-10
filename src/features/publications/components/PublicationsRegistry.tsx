@@ -3,7 +3,7 @@
 import { useState, useTransition, useActionState } from 'react';
 import {
     Plus, BookOpen, Clock, CheckCircle2, CircleX,
-    CheckCircle, Save, ChevronDown as ChevronDownIcon, ChevronUp, FileText, Eye, Unlink, Loader2
+    CheckCircle, Save, ChevronDown as ChevronDownIcon, ChevronUp, FileText, Eye, Unlink, Loader2, RefreshCw
 } from 'lucide-react';
 import {
     useVolumesIssues,
@@ -19,6 +19,7 @@ import {
     unassignPaperFromIssue
 } from '@/actions/publications';
 import { depositToCrossref, markCrossrefDepositRejected } from '@/actions/doi-registration';
+import { syncPublishedCitations } from '@/actions/citations';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Issue, ActionResponse, StaffRole } from '@/db/types';
@@ -54,6 +55,7 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
     const [isPublishing, startPublish] = useTransition();
     const [isDeleting, startDelete] = useTransition();
     const [isUnassigning, startUnassign] = useTransition();
+    const [isSyncingCitations, startSyncCitations] = useTransition();
 
     const { data: issuePapers = [], isLoading: loadingPapers } = usePapersByIssue(expandedIssue);
 
@@ -147,6 +149,32 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
         setExpandedIssue(expandedIssue === id ? null : id);
     }
 
+    function handleSyncCitations() {
+        startSyncCitations(async () => {
+            try {
+                const res = await syncPublishedCitations();
+                if (!res.success || !res.data) {
+                    toast.error(res.success ? "Citation sync returned no result." : res.error);
+                    return;
+                }
+                const { checked, updated, errors } = res.data;
+                if (updated > 0) {
+                    toast.success(`Synced ${checked} paper(s): ${updated} citation count(s) updated.`);
+                    queryClient.invalidateQueries({ queryKey: publicationKeys.issues() });
+                    if (expandedIssue) {
+                        queryClient.invalidateQueries({ queryKey: publicationKeys.issuePapers(expandedIssue) });
+                    }
+                } else if (errors > 0 && checked === errors) {
+                    toast.error(`Citation sync failed for ${errors} paper(s).`);
+                } else {
+                    toast.info(`Checked ${checked} paper(s): all citation counts are up to date.`);
+                }
+            } catch {
+                toast.error("Failed to sync citations");
+            }
+        });
+    }
+
     async function handleUnassign(paperId: number) {
         if (!confirm('Unlink this paper from this issue? Its status will revert to "Paid".')) return;
         startUnassign(async () => {
@@ -216,12 +244,27 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
                     </p>
                 </div>
 
-                <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
-                    <DialogTrigger asChild>
-                        <Button className="btn-primary h-9">
-                            <Plus className="w-4 h-4 mr-2" /> New Issue
-                        </Button>
-                    </DialogTrigger>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9"
+                        disabled={isSyncingCitations}
+                        onClick={handleSyncCitations}
+                    >
+                        {isSyncingCitations ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                            <RefreshCw className="w-4 h-4 mr-2" />
+                        )}
+                        Sync Citations
+                    </Button>
+                    <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
+                        <DialogTrigger asChild>
+                            <Button className="btn-primary h-9">
+                                <Plus className="w-4 h-4 mr-2" /> New Issue
+                            </Button>
+                        </DialogTrigger>
                     <DialogContent className="sm:max-w-md rounded-2xl p-5 sm:p-6 bg-card border-border/70 shadow-2xl">
                         <DialogHeader className="space-y-3">
                             <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
@@ -287,6 +330,7 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
                         </form>
                     </DialogContent>
                 </Dialog>
+                </div>
             </header>
 
             {/* Performance Snapshot */}
