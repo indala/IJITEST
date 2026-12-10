@@ -28,6 +28,13 @@ import {
     usageStats,
     referenceExtractionRuns,
     submissionReferences,
+    articleProductions,
+    productionSections,
+    productionAssets,
+    productionVersions,
+    productionReferenceSnapshots,
+    productionValidations,
+    productionAuditLogs,
     SUBMISSION_EVENT_TYPES,
     type SubmissionEventType,
     type SubmissionEventMetadata,
@@ -500,3 +507,14 @@ export type ReferenceExtractionRun = InferSelectModel<typeof referenceExtraction
 export type NewReferenceExtractionRun = InferInsertModel<typeof referenceExtractionRuns>;
 export type SubmissionReference = InferSelectModel<typeof submissionReferences>;
 export type NewSubmissionReference = InferInsertModel<typeof submissionReferences>;
+
+// 🏭 Article Production & Snapshots
+export type ProductionStatus = InferSelectModel<typeof articleProductions>['status'];
+export type ArticleProduction = InferSelectModel<typeof articleProductions>;
+export type NewArticleProduction = InferInsertModel<typeof articleProductions>;
+export type ProductionSection = InferSelectModel<typeof productionSections>;
+export type ProductionAsset = InferSelectModel<typeof productionAssets>;
+export type ProductionVersion = InferSelectModel<typeof productionVersions>;
+export type ProductionReferenceSnapshot = InferSelectModel<typeof productionReferenceSnapshots>;
+export type ProductionValidation = InferSelectModel<typeof productionValidations>;
+export type ProductionAuditLog = InferSelectModel<typeof productionAuditLogs>;

@@ -37,7 +37,7 @@ export function generateJatsXml({ settings, paper }: GenerateJatsXmlOptions): st
     const publisher = settings['publisherName'] || 'IJITEST Publication';
     const baseUrl = (settings['journalWebsite'] || 'https://ijitest.org').replace(/\/$/, '');
 
-    const canonicalUrl = `${baseUrl}/archives/volume${paper.volumeNumber}/issue${paper.issueNumber}/${paper.paperId}`;
+    const canonicalUrl = `${baseUrl}/article/${paper.paperId.toLowerCase()}`;
     const pdfUrl = paper.pdfUrl
         ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`)
         : '';

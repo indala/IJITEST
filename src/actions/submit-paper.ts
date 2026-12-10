@@ -22,6 +22,7 @@ import { sendEmail, emailTemplates } from "@/lib/mail";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { eq, inArray } from "drizzle-orm";
 import crypto from 'crypto';
+import { sha256File } from "@/lib/file-integrity";
 import { type ActionResponse, serverError } from "@/lib/action-response";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
@@ -170,6 +171,9 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
         if (blindedFile && blindedFile.size > 0 && blindedFile.size > MAX_DOCUMENT_SIZE) {
             return { success: false, error: "Blinded manuscript file exceeds the 10MB size limit." };
         }
+
+        const manuscriptSha256 = await sha256File(manuscriptFile);
+        const blindedSha256 = blindedFile && blindedFile.size > 0 ? await sha256File(blindedFile) : null;
 
         // 2. Transactional Database Operations (Save everything BUT don't upload files yet)
         const result = await db.transaction(async (tx) => {
@@ -354,7 +358,7 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
             const mUrl = `/api/files/submissions/${mName}`;
 
             const fileRecords: (typeof submissionFiles.$inferInsert)[] = [
-                { versionId: verId, fileType: "mainManuscript", fileUrl: mUrl, originalName: manuscriptFile.name, fileSize: manuscriptFile.size }
+                { versionId: verId, fileType: "mainManuscript", fileUrl: mUrl, originalName: manuscriptFile.name, fileSize: manuscriptFile.size, contentSha256: manuscriptSha256 }
             ];
 
             let bName: string | undefined = undefined;
@@ -366,7 +370,8 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
                     fileType: "blindedManuscript",
                     fileUrl: bUrl,
                     originalName: blindedFile.name,
-                    fileSize: blindedFile.size
+                    fileSize: blindedFile.size,
+                    contentSha256: blindedSha256,
                 });
             }
 

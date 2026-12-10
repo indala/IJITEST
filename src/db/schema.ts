@@ -283,6 +283,7 @@ export const submissionFiles = mysqlTable("submission_files", {
     fileUrl: varchar("file_url", { length: 500 }).notNull(),
     originalName: varchar("original_name", { length: 255 }),
     fileSize: int("file_size"),
+    contentSha256: varchar("content_sha256", { length: 64 }),
     createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
     index("file_version_idx").on(table.versionId),
@@ -629,6 +630,7 @@ export const publications = mysqlTable("publications", {
     licenseUrl: varchar("license_url", { length: 500 }),
     copyrightHolder: varchar("copyright_holder", { length: 255 }),
     copyrightYear: int("copyright_year"),
+    approvedProductionVersionId: int("approved_production_version_id"),
     publishedAt: timestamp("published_at").defaultNow(),
     views: int("views").default(0).notNull(),
     downloads: int("downloads").default(0).notNull(),
@@ -946,11 +948,14 @@ export const referenceExtractionRuns = mysqlTable("reference_extraction_runs", {
     referenceCount: int("reference_count").default(0).notNull(),
     warnings: json("warnings").$type<string[]>(),
     errorMessage: text("error_message"),
+    claimToken: varchar("claim_token", { length: 64 }),
+    leaseExpiresAt: timestamp("lease_expires_at"),
     startedAt: timestamp("started_at").defaultNow().notNull(),
     completedAt: timestamp("completed_at"),
 }, (table) => [
     index("idx_ref_run_submission").on(table.submissionId),
     index("idx_ref_run_version").on(table.versionId),
+    index("idx_ref_run_version_status_lease").on(table.versionId, table.status, table.leaseExpiresAt),
 ]);
 
 export const referenceExtractionRunsRelations = relations(referenceExtractionRuns, ({ one, many }) => ({
@@ -1037,4 +1042,226 @@ export const submissionReferencesRelations = relations(submissionReferences, ({ 
         fields: [submissionReferences.verifiedByUserId],
         references: [users.id],
     }),
+}));
+
+export type ProductionSectionBlock = {
+    id: string;
+    type: "paragraph" | "list" | "quote" | "equation" | "callout";
+    text?: string;
+    items?: string[];
+    ordered?: boolean;
+    label?: string;
+};
+
+export type ProductionSectionContent = {
+    version: 1;
+    blocks: ProductionSectionBlock[];
+};
+
+export type ProductionTableData = {
+    headers: string[];
+    rows: string[][];
+};
+
+export type ProductionValidationIssue = {
+    code: string;
+    severity: "error" | "warning";
+    message: string;
+    path?: string;
+};
+
+// 🏭 22. ARTICLE PRODUCTION & IMMUTABLE SNAPSHOTS (Phase 2)
+export const articleProductions = mysqlTable("article_productions", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    submissionId: int("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }).unique(),
+    acceptedVersionId: int("accepted_version_id").notNull().references(() => submissionVersions.id, { onDelete: "restrict" }),
+    status: mysqlEnum("status", [
+        "accepted",
+        "production_pending",
+        "file_verification",
+        "metadata_extraction",
+        "editorial_metadata_review",
+        "content_editing",
+        "reference_verification",
+        "jats_generation",
+        "jats_validation",
+        "proof_generation",
+        "proof_review",
+        "approved",
+        "published",
+        "production_failed",
+        "correction_required",
+    ]).default("production_pending").notNull(),
+    currentDraftRevision: int("current_draft_revision").default(1).notNull(),
+    approvedVersionId: int("approved_version_id"),
+    title: text("title").notNull(),
+    subtitle: text("subtitle"),
+    abstract: text("abstract"),
+    articleType: varchar("article_type", { length: 64 }).default("research-article").notNull(),
+    language: varchar("language", { length: 16 }).default("en").notNull(),
+    keywords: text("keywords"),
+    fundingInformation: text("funding_information"),
+    ethicsStatement: text("ethics_statement"),
+    conflictOfInterest: text("conflict_of_interest"),
+    dataAvailability: text("data_availability"),
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    index("idx_art_prod_status").on(table.status),
+    index("idx_art_prod_accepted_ver").on(table.acceptedVersionId),
+]);
+
+export const productionSections = mysqlTable("production_sections", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionId: int("production_id").notNull().references(() => articleProductions.id, { onDelete: "cascade" }),
+    parentSectionId: int("parent_section_id"),
+    sectionOrder: int("section_order").notNull(),
+    sectionType: varchar("section_type", { length: 64 }).notNull(),
+    title: varchar("title", { length: 500 }).notNull(),
+    structuredContent: json("structured_content").$type<ProductionSectionContent>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    index("idx_prod_sec_production_order").on(table.productionId, table.sectionOrder),
+    index("idx_prod_sec_parent").on(table.parentSectionId),
+]);
+
+export const productionAssets = mysqlTable("production_assets", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionId: int("production_id").notNull().references(() => articleProductions.id, { onDelete: "cascade" }),
+    assetType: mysqlEnum("asset_type", ["figure", "table", "supplementary"]).notNull(),
+    originalFileId: int("original_file_id").references(() => submissionFiles.id, { onDelete: "set null" }),
+    generatedFilePath: varchar("generated_file_path", { length: 500 }),
+    assetOrder: int("asset_order").notNull(),
+    label: varchar("label", { length: 100 }),
+    caption: text("caption"),
+    accessibilityDescription: text("accessibility_description"),
+    tableData: json("table_data").$type<ProductionTableData | null>(),
+    checksum: varchar("checksum", { length: 64 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+    index("idx_prod_asset_production_order").on(table.productionId, table.assetOrder),
+    index("idx_prod_asset_file").on(table.originalFileId),
+]);
+
+export const productionVersions = mysqlTable("production_versions", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionId: int("production_id").notNull().references(() => articleProductions.id, { onDelete: "cascade" }),
+    versionNumber: int("version_number").notNull(),
+    draftRevision: int("draft_revision").notNull(),
+    sourceSubmissionVersionId: int("source_submission_version_id").notNull().references(() => submissionVersions.id, { onDelete: "restrict" }),
+    metadataSnapshot: json("metadata_snapshot").$type<Record<string, unknown>>().notNull(),
+    jatsFilePath: varchar("jats_file_path", { length: 500 }),
+    jatsChecksum: varchar("jats_checksum", { length: 64 }),
+    htmlFilePath: varchar("html_file_path", { length: 500 }),
+    pdfFilePath: varchar("pdf_file_path", { length: 500 }),
+    schemaVersion: varchar("schema_version", { length: 32 }).default("1.3").notNull(),
+    validationStatus: mysqlEnum("validation_status", ["pending", "valid", "valid_with_warnings", "invalid"]).default("pending").notNull(),
+    approvalStatus: mysqlEnum("approval_status", ["pending", "approved", "superseded", "rejected"]).default("pending").notNull(),
+    approvedByUserId: varchar("approved_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at"),
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+    uniqueIndex("idx_prod_ver_unique").on(table.productionId, table.versionNumber),
+    index("idx_prod_ver_approval").on(table.productionId, table.approvalStatus),
+]);
+
+export const productionReferenceSnapshots = mysqlTable("production_reference_snapshots", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionId: int("production_id").notNull().references(() => articleProductions.id, { onDelete: "cascade" }),
+    productionVersionId: int("production_version_id").notNull().references(() => productionVersions.id, { onDelete: "cascade" }),
+    sourceSubmissionVersionId: int("source_submission_version_id").notNull().references(() => submissionVersions.id, { onDelete: "restrict" }),
+    sourceRunId: int("source_run_id").notNull().references(() => referenceExtractionRuns.id, { onDelete: "restrict" }),
+    sourceReferenceId: int("source_reference_id").references(() => submissionReferences.id, { onDelete: "set null" }),
+    referenceOrder: int("reference_order").notNull(),
+    rawText: text("raw_text").notNull(),
+    title: text("title"),
+    authors: json("authors").$type<Array<{
+        fullName: string;
+        firstName: string | null;
+        middleName: string | null;
+        lastName: string | null;
+    }>>().notNull(),
+    year: int("year"),
+    journalOrConference: text("journal_or_conference"),
+    publisher: varchar("publisher", { length: 255 }),
+    volume: varchar("volume", { length: 50 }),
+    issue: varchar("issue", { length: 50 }),
+    pages: varchar("pages", { length: 100 }),
+    doi: varchar("doi", { length: 255 }),
+    normalizedDoi: varchar("normalized_doi", { length: 255 }),
+    isbn: varchar("isbn", { length: 64 }),
+    issn: varchar("issn", { length: 64 }),
+    url: varchar("url", { length: 1000 }),
+    snapshotStatus: mysqlEnum("snapshot_status", ["frozen_for_revision", "approved_for_publication"]).default("frozen_for_revision").notNull(),
+    verifiedByUserId: varchar("verified_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at"),
+    frozenByUserId: varchar("frozen_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    frozenAt: timestamp("frozen_at").defaultNow().notNull(),
+    approvedByUserId: varchar("approved_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at"),
+}, (table) => [
+    uniqueIndex("idx_prod_ref_snap_ver_order").on(table.productionVersionId, table.referenceOrder),
+    index("idx_prod_ref_snap_prod").on(table.productionId),
+    index("idx_prod_ref_snap_run").on(table.sourceRunId),
+]);
+
+export const productionValidations = mysqlTable("production_validations", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionVersionId: int("production_version_id").notNull().references(() => productionVersions.id, { onDelete: "cascade" }),
+    validatorName: varchar("validator_name", { length: 100 }).notNull(),
+    schemaVersion: varchar("schema_version", { length: 32 }).notNull(),
+    jatsChecksum: varchar("jats_checksum", { length: 64 }).notNull(),
+    validationStatus: mysqlEnum("validation_status", ["valid", "valid_with_warnings", "invalid"]).notNull(),
+    errorCount: int("error_count").default(0).notNull(),
+    warningCount: int("warning_count").default(0).notNull(),
+    issuesJson: json("issues_json").$type<ProductionValidationIssue[]>().notNull(),
+    reportFilePath: varchar("report_file_path", { length: 500 }),
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+    index("idx_prod_val_version").on(table.productionVersionId),
+]);
+
+export const productionAuditLogs = mysqlTable("production_audit_logs", {
+    id: int("id").primaryKey().autoincrement().notNull(),
+    productionId: int("production_id").notNull().references(() => articleProductions.id, { onDelete: "cascade" }),
+    productionVersionId: int("production_version_id").references(() => productionVersions.id, { onDelete: "set null" }),
+    actorUserId: varchar("actor_user_id", { length: 36 }).references(() => users.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 100 }).notNull(),
+    previousState: varchar("previous_state", { length: 64 }),
+    newState: varchar("new_state", { length: 64 }),
+    details: json("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+    index("idx_prod_audit_production").on(table.productionId),
+    index("idx_prod_audit_version").on(table.productionVersionId),
+]);
+
+export const articleProductionsRelations = relations(articleProductions, ({ one, many }) => ({
+    submission: one(submissions, {
+        fields: [articleProductions.submissionId],
+        references: [submissions.id],
+    }),
+    acceptedVersion: one(submissionVersions, {
+        fields: [articleProductions.acceptedVersionId],
+        references: [submissionVersions.id],
+    }),
+    sections: many(productionSections),
+    assets: many(productionAssets),
+    versions: many(productionVersions),
+    referenceSnapshots: many(productionReferenceSnapshots),
+    auditLogs: many(productionAuditLogs),
+}));
+
+export const productionVersionsRelations = relations(productionVersions, ({ one, many }) => ({
+    production: one(articleProductions, {
+        fields: [productionVersions.productionId],
+        references: [articleProductions.id],
+    }),
+    validations: many(productionValidations),
+    referenceSnapshots: many(productionReferenceSnapshots),
 }));

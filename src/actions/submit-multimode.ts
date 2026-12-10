@@ -22,6 +22,7 @@ import { logSubmissionEvent } from "@/lib/event-log";
 import { type ActionResponse, actionSuccess, actionError, serverError } from "@/lib/action-response";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
+import { sha256File } from "@/lib/file-integrity";
 import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 import {
     invalidateSubmittedSubmissionsCount,
@@ -387,6 +388,7 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
             return actionError("Verification code is invalid, expired, or already used. Request a new code.");
         }
 
+        const manuscriptSha256 = await sha256File(manuscriptFile);
         // 1. Transactional DB commit
         txResult = await db.transaction(async (tx) => {
             const versionsArr = await tx.select()
@@ -425,6 +427,7 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
                     fileUrl: mUrl,
                     originalName: manuscriptFile.name,
                     fileSize: manuscriptFile.size,
+                    contentSha256: manuscriptSha256,
                 }
             ];
 
@@ -635,6 +638,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
         const apcAmount = journalRow?.apcInr || '2500';
 
         // 1. Transactional DB commit
+        const cameraReadySha256 = await sha256File(cameraReadyFile);
         const txResult = await db.transaction(async (tx) => {
             const [existingPayment] = await tx.select({
                 id: payments.id,
@@ -687,6 +691,7 @@ export async function submitPublicFinalSubmission(formData: FormData): Promise<A
                     fileUrl: cReadyUrl,
                     originalName: cameraReadyFile.name,
                     fileSize: cameraReadyFile.size,
+                    contentSha256: cameraReadySha256,
                 },
                 {
                     versionId: verId,

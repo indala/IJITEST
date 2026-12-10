@@ -131,8 +131,8 @@ export function renderOaiListMetadataFormats(): string {
     </metadataFormat>
     <metadataFormat>
       <metadataPrefix>jats</metadataPrefix>
-      <schema>https://jats.nlm.nih.gov/publishing/0.4/xsd/JATS-journalpublishing0.xsd</schema>
-      <metadataNamespace>http://jats.nlm.nih.gov</metadataNamespace>
+      <schema>https://jats.nlm.nih.gov/publishing/1.3/xsd/JATS-journalpublishing1-3.xsd</schema>
+      <metadataNamespace>https://jats.nlm.nih.gov/publishing/1.3/</metadataNamespace>
     </metadataFormat>
   </ListMetadataFormats>`;
 }
@@ -299,17 +299,15 @@ export function renderOaiJatsRecord(
     paper: PublishedPaperUI,
     settings: Record<string, string>,
     config: OaiRepositoryConfig,
+    approvedJatsXml?: string,
 ): string {
     const identifier = paperIdToOaiIdentifier(config.repositoryIdentifier, paper.paperId);
     const datestamp = formatOaiDatestamp(paper.updatedAt || paper.publishedAt);
     const setSpec = `vol_${paper.volumeNumber}:iss_${paper.issueNumber}`;
-    const jatsXml = generateJatsXml({ settings, paper })
+    const jatsXml = (approvedJatsXml ?? generateJatsXml({ settings, paper }))
         .replace(/^<\?xml[^>]*>\s*/, '')
         .replace(/^<!DOCTYPE[^>]*>\s*/, '')
-        .replace(
-            '<article ',
-            '<article xmlns="https://jats.nlm.nih.gov/publishing/1.1/" ',
-        );
+        .replace('<article ', '<article xmlns="" ');
 
     return `    <record>
       <header>
@@ -327,9 +325,15 @@ export function renderOaiJatsListRecords(
     papers: PublishedPaperUI[],
     settings: Record<string, string>,
     config: OaiRepositoryConfig,
+    approvedJatsBySubmissionId?: Map<number, string>,
 ): string {
     return `<ListRecords>
-${papers.map((paper) => renderOaiJatsRecord(paper, settings, config)).join('\n')}
+${papers.map((paper) => renderOaiJatsRecord(
+        paper,
+        settings,
+        config,
+        approvedJatsBySubmissionId?.get(paper.id),
+    )).join('\n')}
   </ListRecords>`;
 }
 
@@ -337,17 +341,15 @@ export function renderOaiJatsGetRecord(
     paper: PublishedPaperUI,
     settings: Record<string, string>,
     config: OaiRepositoryConfig,
+    approvedJatsXml?: string,
 ): string {
     const identifier = paperIdToOaiIdentifier(config.repositoryIdentifier, paper.paperId);
     const datestamp = formatOaiDatestamp(paper.updatedAt || paper.publishedAt);
     const setSpec = `vol_${paper.volumeNumber}:iss_${paper.issueNumber}`;
-    const jatsXml = generateJatsXml({ settings, paper })
+    const jatsXml = (approvedJatsXml ?? generateJatsXml({ settings, paper }))
         .replace(/^<\?xml[^>]*>\s*/, '')
         .replace(/^<!DOCTYPE[^>]*>\s*/, '')
-        .replace(
-            '<article ',
-            '<article xmlns="https://jats.nlm.nih.gov/publishing/1.1/" ',
-        );
+        .replace('<article ', '<article xmlns="" ');
 
     return `<GetRecord>
     <record>

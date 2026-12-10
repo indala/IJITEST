@@ -39,6 +39,7 @@ import {
     serverError
 } from "@/lib/action-response";
 import { safeDeleteFile, uploadFileToStorage } from "@/lib/fs-utils";
+import { sha256File } from "@/lib/file-integrity";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { MAX_MANUSCRIPT_SIZE, MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 
@@ -358,6 +359,9 @@ export async function resubmitPaper(submissionId: number, formData: FormData): P
         const isDocx = (f: File) => f.name.toLowerCase().endsWith(".docx") || f.type === docxMime;
         if (!isDocx(manuscriptFile)) return { success: false, error: "Strict Policy: Only .docx files are accepted for the revised manuscript." };
 
+        const manuscriptSha256 = await sha256File(manuscriptFile);
+        const blindedSha256 = blindedFile && blindedFile.size > 0 ? await sha256File(blindedFile) : null;
+
         // 1. DATABASE TRANSACTION (RECORD COMMIT)
         const result = await db.transaction(async (tx) => {
             // A. Get Latest Version to find current metadata
@@ -394,14 +398,14 @@ export async function resubmitPaper(submissionId: number, formData: FormData): P
             const mUrl = `/api/files/submissions/${mName}`;
 
             const filesToInsert: (typeof submissionFiles.$inferInsert)[] = [
-                { versionId: verId, fileType: "mainManuscript", fileUrl: mUrl, originalName: manuscriptFile.name, fileSize: manuscriptFile.size }
+                { versionId: verId, fileType: "mainManuscript", fileUrl: mUrl, originalName: manuscriptFile.name, fileSize: manuscriptFile.size, contentSha256: manuscriptSha256 }
             ];
 
             let bName: string | null = null;
             if (blindedFile && blindedFile.size > 0) {
                 bName = `revised_blinded_${submissionId}_v${nextVersion}_${timestamp}.${blindedFile.name.split('.').pop()}`;
                 const bUrl = `/api/files/submissions/${bName}`;
-                filesToInsert.push({ versionId: verId, fileType: "blindedManuscript", fileUrl: bUrl, originalName: blindedFile.name, fileSize: blindedFile.size });
+                filesToInsert.push({ versionId: verId, fileType: "blindedManuscript", fileUrl: bUrl, originalName: blindedFile.name, fileSize: blindedFile.size, contentSha256: blindedSha256 });
             }
 
             let rName: string | null = null;

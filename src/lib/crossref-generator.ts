@@ -1,5 +1,5 @@
 import { stripHtmlTags } from "@/lib/utils";
-import type { PublishedPaperUI, Author } from "@/db/types";
+import type { PublishedPaperUI, Author, ProductionReferenceSnapshot } from "@/db/types";
 
 /**
  * Utility to escape XML special characters
@@ -41,6 +41,7 @@ interface GenerateCrossRefXmlOptions {
         monthRange?: string | null;
         datePublished?: Date | string | null;
     };
+    citationsByPaperId?: Map<string, ProductionReferenceSnapshot[]>;
 }
 
 /**
@@ -51,6 +52,7 @@ export function generateCrossRefXml({
     papers,
     batchId,
     issue,
+    citationsByPaperId,
 }: GenerateCrossRefXmlOptions): string {
     const journalTitle = settings['journalName'] || 'International Journal of Innovative Trends in Engineering Science and Technology';
     const journalAbbrev = settings['journalShortName'] || 'IJITEST';
@@ -163,6 +165,35 @@ export function generateCrossRefXml({
 
         const licenseUrl = paper.licenseUrl || settings['licenseUrl'] || 'https://creativecommons.org/licenses/by/4.0/';
 
+        const citations = citationsByPaperId?.get(paper.paperId) ?? [];
+        const citationListXml = citations.length > 0
+            ? `\n        <citation_list>${[...citations]
+                .sort((a, b) => a.referenceOrder - b.referenceOrder || a.id - b.id)
+                .map((citation) => {
+                    const author = Array.isArray(citation.authors)
+                        ? citation.authors[0] as { fullName?: string; lastName?: string | null } | undefined
+                        : undefined;
+                    const authorName = author?.lastName || author?.fullName || "";
+                    const doi = citation.normalizedDoi || citation.doi || "";
+                    const pages = (citation.pages || "").split(/[-–—]/).map((part) => part.trim()).filter(Boolean);
+                    const structuredFields = [
+                        citation.issn ? `<issn>${escapeXml(citation.issn)}</issn>` : "",
+                        citation.journalOrConference ? `<journal_title>${escapeXml(citation.journalOrConference)}</journal_title>` : "",
+                        authorName ? `<author>${escapeXml(authorName)}</author>` : "",
+                        citation.volume ? `<volume>${escapeXml(citation.volume)}</volume>` : "",
+                        citation.issue ? `<issue>${escapeXml(citation.issue)}</issue>` : "",
+                        pages[0] ? `<first_page>${escapeXml(pages[0])}</first_page>` : "",
+                        citation.year ? `<cYear>${citation.year}</cYear>` : "",
+                        citation.title ? `<article_title>${escapeXml(citation.title)}</article_title>` : "",
+                        doi ? `<doi>${escapeXml(doi)}</doi>` : "",
+                        citation.isbn ? `<isbn>${escapeXml(citation.isbn)}</isbn>` : "",
+                    ].join("");
+                    const citationContent = structuredFields
+                        || `<unstructured_citation>${escapeXml(citation.rawText)}</unstructured_citation>`;
+                    return `<citation key="${escapeXml(`${paper.paperId}-ref-${citation.referenceOrder}`)}">${citationContent}</citation>`;
+                }).join("")}</citation_list>`
+            : "";
+
         return `      <journal_article publication_type="full_text">
         <titles>
           <title>${escapeXml(paper.title)}</title>
@@ -181,7 +212,7 @@ ${contributorsXml}
         <doi_data>
           <doi>${escapeXml(paper.doi)}</doi>
           <resource content_version="vor">${escapeXml(canonicalUrl)}</resource>${crawlerCollectionXml}
-        </doi_data>
+        </doi_data>${citationListXml}
       </journal_article>`;
     }).join('\n');
 

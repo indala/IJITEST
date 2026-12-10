@@ -1,11 +1,14 @@
 "use server";
 import "server-only";
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
+    articleProductions,
     referenceExtractionRuns,
+    publications,
+    volumesIssues,
     submissionFiles,
     submissionFileBlindingChecks,
     submissions,
@@ -13,11 +16,14 @@ import {
     submissionVersions,
 } from "@/db/schema";
 import type { ReferenceExtractionRun, SubmissionReference } from "@/db/types";
-import type { ActionResponse } from "@/lib/action-response";
+import { actionError, actionSuccess, serverError, type ActionResponse } from "@/lib/action-response";
 import { getServerSession } from "@/lib/auth";
 import { getStorageServiceClient } from "@/lib/storage-service-client";
+import { downloadFileFromStorage } from "@/lib/fs-utils";
 import type { ReviewSubmissionReferenceInput } from "@/features/submissions/lib/reference-review-policy";
 import {
+    extractAcceptedSubmissionReferencesService,
+    extractPublishedArchiveReferencesService,
     extractSubmissionVersionReferencesService,
     getSubmissionVersionReferencesService,
     reviewSubmissionReferenceService,
@@ -61,16 +67,53 @@ function createDrizzleReferenceTx(runner: DrizzleQueryRunner): ReferenceExtracti
             return version ?? null;
         },
 
-        async hasPendingRun(versionId) {
-            const [pendingRun] = await runner
-                .select({ id: referenceExtractionRuns.id })
+        async getAcceptedVersionIdForUpdate(submissionId) {
+            const [production] = await runner
+                .select({ acceptedVersionId: articleProductions.acceptedVersionId })
+                .from(articleProductions)
+                .where(eq(articleProductions.submissionId, submissionId))
+                .for("update")
+                .limit(1);
+            return production?.acceptedVersionId ?? null;
+        },
+
+        async updateFileContentSha256(input) {
+            const updateRes = await runner
+                .update(submissionFiles)
+                .set({ contentSha256: input.sha256 })
+                .where(and(
+                    eq(submissionFiles.id, input.fileId),
+                    eq(submissionFiles.versionId, input.versionId),
+                    eq(submissionFiles.fileUrl, input.fileUrl),
+                    isNull(submissionFiles.contentSha256),
+                ));
+            return (updateRes[0]?.affectedRows ?? 0) > 0;
+        },
+
+        async getPendingRunsForVersionForUpdate(versionId) {
+            return runner
+                .select()
                 .from(referenceExtractionRuns)
                 .where(and(
                     eq(referenceExtractionRuns.versionId, versionId),
                     eq(referenceExtractionRuns.status, "pending"),
                 ))
-                .limit(1);
-            return Boolean(pendingRun);
+                .for("update");
+        },
+
+        async reclaimExpiredPendingRun(input) {
+            const updateRes = await runner
+                .update(referenceExtractionRuns)
+                .set({
+                    status: "failed",
+                    errorMessage: input.errorMessage,
+                    completedAt: input.now,
+                })
+                .where(and(
+                    eq(referenceExtractionRuns.id, input.runId),
+                    eq(referenceExtractionRuns.status, "pending"),
+                ));
+            return (updateRes[0]?.affectedRows ?? 0) > 0;
         },
 
         async getLatestRunForVersion(versionId) {
@@ -110,19 +153,22 @@ function createDrizzleReferenceTx(runner: DrizzleQueryRunner): ReferenceExtracti
                     sourceFileId: input.sourceFileId,
                     triggeredByUserId: input.triggeredByUserId,
                     status: "pending",
-                    parserName: "regex",
+                    parserName: input.parserName ?? "regex",
+                    claimToken: input.claimToken,
+                    leaseExpiresAt: input.leaseExpiresAt,
                 })
                 .$returningId();
             return insertedRun?.id ?? null;
         },
 
-        async markRunFailed(runId, errorMessage, onlyIfPending) {
-            const predicate = onlyIfPending
-                ? and(
-                    eq(referenceExtractionRuns.id, runId),
-                    eq(referenceExtractionRuns.status, "pending"),
-                )
-                : eq(referenceExtractionRuns.id, runId);
+        async markRunFailed(runId, errorMessage, onlyIfPending, claimToken) {
+            const conditions = [eq(referenceExtractionRuns.id, runId)];
+            if (onlyIfPending) {
+                conditions.push(eq(referenceExtractionRuns.status, "pending"));
+            }
+            if (claimToken) {
+                conditions.push(eq(referenceExtractionRuns.claimToken, claimToken));
+            }
             await runner
                 .update(referenceExtractionRuns)
                 .set({
@@ -130,11 +176,11 @@ function createDrizzleReferenceTx(runner: DrizzleQueryRunner): ReferenceExtracti
                     errorMessage,
                     completedAt: new Date(),
                 })
-                .where(predicate);
+                .where(conditions.length === 1 ? conditions[0] : and(...conditions));
         },
 
         async completeRunWithReferences(input) {
-            await runner
+            const updateRes = await runner
                 .update(referenceExtractionRuns)
                 .set({
                     status: input.result.status,
@@ -150,7 +196,11 @@ function createDrizzleReferenceTx(runner: DrizzleQueryRunner): ReferenceExtracti
                 .where(and(
                     eq(referenceExtractionRuns.id, input.runId),
                     eq(referenceExtractionRuns.status, "pending"),
+                    eq(referenceExtractionRuns.claimToken, input.claimToken),
                 ));
+            if ((updateRes[0]?.affectedRows ?? 0) === 0) {
+                return false;
+            }
 
             if (input.result.references.length > 0) {
                 await runner.insert(submissionReferences).values(
@@ -180,6 +230,7 @@ function createDrizzleReferenceTx(runner: DrizzleQueryRunner): ReferenceExtracti
                     })),
                 );
             }
+            return true;
         },
 
         async getRunById(runId) {
@@ -261,11 +312,16 @@ function getReferenceExtractionDeps(): ReferenceExtractionDeps {
         readOnlyStore: () => createDrizzleReferenceTx(db),
         extractReferencesRegex: (fileUrl, expectedSha256) =>
             getStorageServiceClient().extractReferencesRegex(fileUrl, expectedSha256),
+        extractReferencesGrobid: (fileUrl, expectedSha256, cachedPdfUrl, expectedCachedPdfSha256) =>
+            getStorageServiceClient().extractReferences(fileUrl, expectedSha256, cachedPdfUrl, expectedCachedPdfSha256),
+        downloadFile: downloadFileFromStorage,
         revalidateSubmissionPaths: (submissionId) => {
             revalidatePath(`/admin/submissions/${submissionId}`);
             revalidatePath(`/editor/submissions/${submissionId}`);
+            revalidatePath('/archives', 'layout');
+            revalidatePath('/archives/[volume]/[issue]/[paperId]', 'page');
         },
-        markRunFailedOutsideTx: async (runId, errorMessage) => {
+        markRunFailedOutsideTx: async (runId, claimToken, errorMessage) => {
             await db
                 .update(referenceExtractionRuns)
                 .set({
@@ -273,7 +329,11 @@ function getReferenceExtractionDeps(): ReferenceExtractionDeps {
                     errorMessage,
                     completedAt: new Date(),
                 })
-                .where(eq(referenceExtractionRuns.id, runId));
+                .where(and(
+                    eq(referenceExtractionRuns.id, runId),
+                    eq(referenceExtractionRuns.status, "pending"),
+                    eq(referenceExtractionRuns.claimToken, claimToken),
+                ));
         },
     };
 }
@@ -286,6 +346,15 @@ export async function extractSubmissionVersionReferences(
         getReferenceExtractionDeps(),
         submissionId,
         versionId,
+    );
+}
+
+export async function extractAcceptedSubmissionReferences(
+    submissionId: number,
+): Promise<ActionResponse<{ run: ReferenceExtractionRun; references: SubmissionReference[] }>> {
+    return extractAcceptedSubmissionReferencesService(
+        getReferenceExtractionDeps(),
+        submissionId,
     );
 }
 
@@ -305,4 +374,99 @@ export async function reviewSubmissionReference(
     input: ReviewSubmissionReferenceInput,
 ): Promise<ActionResponse<SubmissionReference>> {
     return reviewSubmissionReferenceService(getReferenceExtractionDeps(), input);
+}
+
+
+/** Admin/editor-only legacy bibliography extraction for already published archive papers. */
+export async function extractPublishedArchiveReferences(
+    submissionId: number,
+): Promise<ActionResponse<{ run: ReferenceExtractionRun; references: SubmissionReference[] }>> {
+    return extractPublishedArchiveReferencesService(getReferenceExtractionDeps(), submissionId);
+}
+
+
+/** Processes a small, bounded batch of legacy published papers with missing/failed bibliography extraction. */
+export async function backfillPublishedArchiveReferencesBatch(
+    batchSize = 3,
+): Promise<ActionResponse<{
+    processed: number;
+    remaining: number;
+    outcomes: Array<{ paperId: string; status: "completed" | "failed"; message: string }>;
+}>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || (session.user.role !== "admin" && session.user.role !== "editor")) {
+            return actionError("Unauthorized");
+        }
+
+        const safeBatchSize = Math.min(5, Math.max(1, Math.floor(batchSize)));
+        const rows = await db.select({
+            submissionId: submissions.id,
+            paperId: submissions.paperId,
+            versionId: submissionVersions.id,
+            versionNumber: submissionVersions.versionNumber,
+        })
+            .from(submissions)
+            .innerJoin(publications, eq(publications.submissionId, submissions.id))
+            .innerJoin(volumesIssues, and(
+                eq(publications.issueId, volumesIssues.id),
+                eq(volumesIssues.status, "published"),
+            ))
+            .innerJoin(submissionVersions, eq(submissionVersions.submissionId, submissions.id))
+            .innerJoin(submissionFiles, and(
+                eq(submissionFiles.versionId, submissionVersions.id),
+                eq(submissionFiles.fileType, "pdfVersion"),
+            ))
+            .where(eq(submissions.status, "published"))
+            .orderBy(asc(submissions.id), desc(submissionVersions.versionNumber));
+
+        const latestBySubmission = new Map<number, typeof rows[number]>();
+        for (const row of rows) {
+            if (!latestBySubmission.has(row.submissionId)) {
+                latestBySubmission.set(row.submissionId, row);
+            }
+        }
+
+        const eligible: typeof rows = [];
+        for (const row of latestBySubmission.values()) {
+            const [latestRun] = await db.select({ status: referenceExtractionRuns.status })
+                .from(referenceExtractionRuns)
+                .where(eq(referenceExtractionRuns.versionId, row.versionId))
+                .orderBy(desc(referenceExtractionRuns.id))
+                .limit(1);
+            if (!latestRun) eligible.push(row);
+        }
+
+        const batch = eligible.slice(0, safeBatchSize);
+        const outcomes: Array<{ paperId: string; status: "completed" | "failed"; message: string }> = [];
+        for (const paper of batch) {
+            const result = await extractPublishedArchiveReferencesService(getReferenceExtractionDeps(), paper.submissionId);
+            if (result.success && result.data) {
+                const message = result.data.run.status === "scanned_no_text"
+                    ? "Published PDF has no extractable text. OCR was not attempted."
+                    : result.data.references.length > 0
+                        ? `Saved ${result.data.references.length} unverified reference candidate(s).`
+                        : "Extraction completed but no bibliography entries were detected.";
+                outcomes.push({
+                    paperId: paper.paperId,
+                    status: "completed",
+                    message,
+                });
+            } else {
+                outcomes.push({
+                    paperId: paper.paperId,
+                    status: "failed",
+                    message: result.success ? "Extraction returned no result." : result.error,
+                });
+            }
+        }
+
+        return actionSuccess({
+            processed: batch.length,
+            remaining: Math.max(0, eligible.length - batch.length),
+            outcomes,
+        });
+    } catch (error) {
+        return serverError(error, "backfill published archive references");
+    }
 }
