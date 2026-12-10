@@ -335,12 +335,26 @@ export default function PaymentManagement() {
     const [selectedCurrency, setSelectedCurrency] = useState<'INR' | 'USD'>('INR');
     const [amountValue, setAmountValue] = useState<string>(defaultApcInr);
     const [selectedPaperId, setSelectedPaperId] = useState<string>('');
+    const [paperSearchQuery, setPaperSearchQuery] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
 
     const selectedPaper = useMemo(() => {
         return unpaidPapers.find(p => p.id.toString() === selectedPaperId);
     }, [unpaidPapers, selectedPaperId]);
+
+    const filteredUnpaidPapers = useMemo(() => {
+        const q = paperSearchQuery.trim().toLowerCase();
+        if (!q) return unpaidPapers;
+        return unpaidPapers.filter(
+            (p) =>
+                p.id.toString() === selectedPaperId ||
+                p.paperId.toLowerCase().includes(q) ||
+                p.title.toLowerCase().includes(q) ||
+                p.authorName.toLowerCase().includes(q) ||
+                (p.authorEmail ?? '').toLowerCase().includes(q),
+        );
+    }, [unpaidPapers, paperSearchQuery, selectedPaperId]);
 
     const handleCurrencyChange = (curr: 'INR' | 'USD') => {
         setSelectedCurrency(curr);
@@ -356,6 +370,7 @@ export default function PaymentManagement() {
             setSelectedCurrency('INR');
             setAmountValue(defaultApcInr);
             setSelectedPaperId('');
+            setPaperSearchQuery('');
         }
         setShowInitModal(open);
     };
@@ -464,9 +479,27 @@ export default function PaymentManagement() {
                             </DialogHeader>
                             <form action={initPaymentAction} className="space-y-4 pt-2">
                                 <div className="space-y-2">
-                                    <Label htmlFor="init-payment-paper" className="text-label text-foreground">Accepted Paper</Label>
-                                    <Select 
-                                        name="submissionId" 
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label htmlFor="init-payment-paper" className="text-label text-foreground">Accepted Paper</Label>
+                                        <span className="text-caption text-muted-foreground">
+                                            {filteredUnpaidPapers.length} of {unpaidPapers.length}
+                                        </span>
+                                    </div>
+                                    <InputGroup className="h-9 bg-background border-border/70 rounded-lg">
+                                        <InputGroupAddon>
+                                            <Search className="w-3.5 h-3.5 text-muted-foreground" />
+                                        </InputGroupAddon>
+                                        <InputGroupInput
+                                            type="search"
+                                            value={paperSearchQuery}
+                                            onChange={(e) => setPaperSearchQuery(e.target.value)}
+                                            placeholder="Search by Paper ID, title, or author..."
+                                            aria-label="Search accepted papers"
+                                            className="text-body-sm"
+                                        />
+                                    </InputGroup>
+                                    <Select
+                                        name="submissionId"
                                         required
                                         value={selectedPaperId}
                                         onValueChange={(val) => {
@@ -481,25 +514,31 @@ export default function PaymentManagement() {
                                         }}
                                     >
                                         <SelectTrigger id="init-payment-paper" className="h-10 w-full rounded-lg bg-background border-border/70">
-                                            <SelectValue placeholder="Select target paper..." />
+                                            <SelectValue placeholder={unpaidPapers.length === 0 ? "No accepted unpaid papers" : "Select target paper..."} />
                                         </SelectTrigger>
                                         <SelectContent className="rounded-xl border-border/70 bg-card max-h-72">
-                                            {unpaidPapers.map(paper => (
-                                                <SelectItem key={paper.id} value={paper.id.toString()}>
-                                                    <div className="flex items-center justify-between w-full gap-2 text-left">
-                                                        <span className="truncate">{paper.paperId} | {paper.title.slice(0, 36)}...</span>
-                                                        {paper.hasPaymentRequest ? (
-                                                            <span className="shrink-0 text-badge font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                                                                ⚠️ Sent ({paper.existingAmount} {paper.existingCurrency})
-                                                            </span>
-                                                        ) : (
-                                                            <span className="shrink-0 text-badge font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                                                New
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </SelectItem>
-                                            ))}
+                                            {filteredUnpaidPapers.length === 0 ? (
+                                                <div className="px-3 py-4 text-center text-caption text-muted-foreground">
+                                                    No matching accepted papers found.
+                                                </div>
+                                            ) : (
+                                                filteredUnpaidPapers.map(paper => (
+                                                    <SelectItem key={paper.id} value={paper.id.toString()}>
+                                                        <div className="flex items-center justify-between w-full gap-2 text-left">
+                                                            <span className="truncate">{paper.paperId} | {paper.title.slice(0, 36)}...</span>
+                                                            {paper.hasPaymentRequest ? (
+                                                                <span className="shrink-0 text-badge font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                                                    ⚠️ Sent ({paper.existingAmount} {paper.existingCurrency})
+                                                                </span>
+                                                            ) : (
+                                                                <span className="shrink-0 text-badge font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                                                    New
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </SelectItem>
+                                                ))
+                                            )}
                                         </SelectContent>
                                     </Select>
                                 </div>
