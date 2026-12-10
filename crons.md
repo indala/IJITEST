@@ -22,6 +22,7 @@ All cron endpoints are secured using a Bearer token verification. When calling a
 | /api/cron/cleanup | src/app/api/cron/cleanup/route.ts | Disabled: destructive submission cleanup paused pending reviewed retention policy | Do not schedule |
 | /api/cron/cleanup-chats | src/app/api/cron/cleanup-chats/route.ts | Prunes chat message logs older than 2 months | Monthly |
 | `/api/cron/crossref-status` | `src/app/api/cron/crossref-status/route.ts` | Checks pending Crossref DOIs and marks confirmed registrations | **Hourly** |
+| `/api/cron/sync-citations` | `src/app/api/cron/sync-citations/route.ts` | Syncs citation counts from Crossref & OpenAlex into `publications.citations` | **Daily** (03:00) |
 
 ---
 
@@ -82,3 +83,15 @@ curl -X POST "http://localhost:3000/api/admin/purge-cache" -H "Authorization: Be
   - Marks a publication `registered` only when Crossref returns the exact DOI, and logs a `doi_registered` event.
   - Leaves missing DOIs pending because Crossref indexing can lag behind deposit acceptance. Temporary lookup failures are reported so the next scheduled run can retry.
   - This verifies that the DOI is present in Crossref; it does not inspect Crossref deposit reports or identify why an unregistered deposit failed.
+
+### 6. Citation Count Sync (Crossref + OpenAlex)
+* **Route**: `/api/cron/sync-citations`
+* **File Location**: `ijitest/src/app/api/cron/sync-citations/route.ts`
+* **Target Actions**: `syncPublicationCitations()` (`src/lib/citation-sync.ts`)
+* **Frequency**: **Daily** (`0 3 * * *`)
+* **Hostinger Request**: `GET https://<your-domain>/api/cron/sync-citations`
+* **Required Header**: `Authorization: Bearer <CRON_SECRET>`
+* **Detailed Behavior**:
+  - Queries up to 50 published papers with assigned DOIs in batches of 5.
+  - Fetches `is-referenced-by-count` from Crossref and `cited_by_count` from OpenAlex (using `OPENALEX_API_KEY`).
+  - Updates `publications.citations` with `Math.max(existingCitations, crossrefCount, openAlexCount)` and purges archive/paper cache tags when counts change.
