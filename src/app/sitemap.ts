@@ -4,6 +4,8 @@ import { getAnnouncements } from '@/actions/announcements';
 import type { PublishedPaperUI } from '@/db/types';
 import { cacheLife, cacheTag } from 'next/cache';
 import { CACHE_TAGS } from '@/lib/cache-tags';
+import { POLICY_REVISION_DATE } from '@/features/policies/policy-metadata';
+import { INDEXING_REVISION_DATE } from '@/features/indexing/indexing-data';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   'use cache';
@@ -11,36 +13,38 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   cacheTag(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, 'announcements');
   const baseUrl = (process.env['NEXT_PUBLIC_APP_URL'] || 'https://ijitest.org').replace(/\/$/, '');
 
-  // Stable baseline date for static content to avoid fake daily lastmod updates
+  // Revision dates derived from content modules to avoid stale or fake daily lastmod updates
   const staticRevisionDate = new Date('2026-09-01T00:00:00.000Z');
+  const policyRevisionDate = new Date(POLICY_REVISION_DATE);
+  const indexingRevisionDate = new Date(INDEXING_REVISION_DATE);
 
   // 1. Core High-Priority & Informational Routes
   const highPriorityRoutes = [
     { path: '', priority: 1.0, changeFrequency: 'daily' as const, lastModified: new Date() },
     { path: '/current-issue', priority: 0.95, changeFrequency: 'daily' as const, lastModified: new Date() },
     { path: '/archives', priority: 0.9, changeFrequency: 'weekly' as const, lastModified: new Date() },
-    { path: '/indexing', priority: 0.85, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
+    { path: '/indexing', priority: 0.85, changeFrequency: 'monthly' as const, lastModified: indexingRevisionDate },
     { path: '/submit', priority: 0.85, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
     { path: '/guidelines', priority: 0.8, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
     { path: '/editorial-board', priority: 0.8, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
     { path: '/announcements', priority: 0.8, changeFrequency: 'weekly' as const, lastModified: new Date() },
     { path: '/about', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/open-access', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/apc-fees', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/peer-review', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/aims-scope', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/policies', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
-    { path: '/ethics', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/copyright-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/licensing-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/plagiarism-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/conflict-of-interest', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/research-misconduct', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/corrections-retractions', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/archiving-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/ai-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/publisher-info', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: staticRevisionDate },
-    { path: '/reviewer-guidelines', priority: 0.7, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
+    { path: '/open-access', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
+    { path: '/apc-fees', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
+    { path: '/peer-review', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
+    { path: '/aims-scope', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
+    { path: '/policies', priority: 0.75, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
+    { path: '/ethics', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/copyright-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/licensing-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/plagiarism-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/conflict-of-interest', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/research-misconduct', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/corrections-retractions', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/archiving-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/ai-policy', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/publisher-info', priority: 0.7, changeFrequency: 'yearly' as const, lastModified: policyRevisionDate },
+    { path: '/reviewer-guidelines', priority: 0.7, changeFrequency: 'monthly' as const, lastModified: policyRevisionDate },
     { path: '/faqs', priority: 0.65, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
     { path: '/join-us', priority: 0.65, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
     { path: '/track', priority: 0.65, changeFrequency: 'monthly' as const, lastModified: staticRevisionDate },
@@ -63,9 +67,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     const papers = res.success ? res.data ?? [] : [];
 
-    // Sets to discover all unique volume and volume/issue combinations
-    const volumesSet = new Set<number>();
-    const volumeIssuesSet = new Set<string>();
+    // Maps to track latest modification dates for volume and volume/issue combinations
+    const volumesMap = new Map<number, Date>();
+    const volumeIssuesMap = new Map<string, Date>();
     const dynamicRoutes: MetadataRoute.Sitemap = [];
 
     // Track papers to avoid duplicate URLs
@@ -79,8 +83,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const paperId = paper.paperId!;
         const lastMod = new Date(paper.updatedAt || paper.publishedAt || staticRevisionDate);
 
-        volumesSet.add(volNum);
-        volumeIssuesSet.add(`${volNum}:${issNum}`);
+        const prevVolDate = volumesMap.get(volNum);
+        if (!prevVolDate || lastMod > prevVolDate) {
+          volumesMap.set(volNum, lastMod);
+        }
+
+        const issueKey = `${volNum}:${issNum}`;
+        const prevIssueDate = volumeIssuesMap.get(issueKey);
+        if (!prevIssueDate || lastMod > prevIssueDate) {
+          volumeIssuesMap.set(issueKey, lastMod);
+        }
 
         // Permanent canonical Archive Article URL (The primary scholarly asset indexed by Google & Google Scholar)
         const archiveArticleUrl = `${baseUrl}/archives/volume${volNum}/issue${issNum}/${paperId}`;
@@ -96,13 +108,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       });
 
     // Add Volume Index directory pages
-    volumesSet.forEach((volNum) => {
+    volumesMap.forEach((lastMod, volNum) => {
       const volUrl = `${baseUrl}/archives/volume${volNum}`;
       if (!addedUrls.has(volUrl)) {
         addedUrls.add(volUrl);
         dynamicRoutes.push({
           url: volUrl,
-          lastModified: staticRevisionDate,
+          lastModified: lastMod,
           changeFrequency: 'monthly' as const,
           priority: 0.8,
         });
@@ -110,14 +122,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
 
     // Add Issue Index directory pages (Table of Contents)
-    volumeIssuesSet.forEach((key) => {
+    volumeIssuesMap.forEach((lastMod, key) => {
       const [volNum, issNum] = key.split(':');
       const issueUrl = `${baseUrl}/archives/volume${volNum}/issue${issNum}`;
       if (!addedUrls.has(issueUrl)) {
         addedUrls.add(issueUrl);
         dynamicRoutes.push({
           url: issueUrl,
-          lastModified: staticRevisionDate,
+          lastModified: lastMod,
           changeFrequency: 'monthly' as const,
           priority: 0.85,
         });
