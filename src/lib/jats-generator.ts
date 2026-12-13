@@ -1,5 +1,6 @@
 import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author } from "@/db/types";
+import { getArticleCanonicalUrl } from "./article-url";
 import { escapeXml, splitAuthorName } from "@/lib/crossref-generator";
 
 interface GenerateJatsXmlOptions {
@@ -37,7 +38,7 @@ export function generateJatsXml({ settings, paper }: GenerateJatsXmlOptions): st
     const publisher = settings['publisherName'] || 'IJITEST Publication';
     const baseUrl = (settings['journalWebsite'] || 'https://ijitest.org').replace(/\/$/, '');
 
-    const canonicalUrl = `${baseUrl}/article/${paper.paperId.toLowerCase()}`;
+    const canonicalUrl = getArticleCanonicalUrl(baseUrl, paper.paperId, paper.volumeNumber, paper.issueNumber);
     const pdfUrl = paper.pdfUrl
         ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`)
         : '';

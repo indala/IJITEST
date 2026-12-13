@@ -8,6 +8,7 @@ import { getSettingsData } from '@/actions/settings';
 import { JsonLd } from "@/components/shared/JsonLd";
 import { getApprovedProductionArtifactForSubmission } from "@/features/production/server/approved-production-artifact";
 import { getServerSession } from "@/lib/auth";
+import { getArticleCanonicalUrl } from "@/lib/article-url";
 
 import { type PublishedPaperUI, type PaperDetailParams } from "@/db/types";
 
@@ -55,7 +56,9 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
     const description = rawAbstract.length > 155
         ? `${rawAbstract.slice(0, 155).replace(/\s+\S*$/, '')}...`
         : rawAbstract;
-    const canonicalUrl = `${baseUrl}/article/${canonicalPaperId.toLowerCase()}`;
+    const volumeNumber = paper.volumeNumber ?? volume.replace(/^volume/i, '');
+    const issueNumber = paper.issueNumber ?? issue.replace(/^issue/i, '');
+    const canonicalUrl = getArticleCanonicalUrl(baseUrl, canonicalPaperId, volumeNumber, issueNumber);
     const pdfFullUrl = paper.pdfUrl ? `${baseUrl}/archives/${volume}/${issue}/${canonicalPaperId}/pdf` : '';
     const authorInstitutions = Array.isArray(paper.coAuthors) && paper.coAuthors.length > 0
         ? (paper.coAuthors.map(a => a.institution).filter(Boolean) as string[])
@@ -196,7 +199,9 @@ export default async function PaperDetailPage({ params }: { params: Promise<Pape
     const rawBaseUrl = settings['journalWebsite'] || 'https://ijitest.org';
     const baseUrl = rawBaseUrl.startsWith('http') ? rawBaseUrl.replace(/\/$/, '') : `https://${rawBaseUrl.replace(/\/$/, '')}`;
     const pdfFullUrl = paper.pdfUrl ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`) : '';
-    const canonicalUrl = `${baseUrl}/article/${canonicalPaperId.toLowerCase()}`;
+    const volumeNumber = paper.volumeNumber ?? volume.replace(/^volume/i, '');
+    const issueNumber = paper.issueNumber ?? issue.replace(/^issue/i, '');
+    const canonicalUrl = getArticleCanonicalUrl(baseUrl, canonicalPaperId, volumeNumber, issueNumber);
     const [approvedArtifact, archiveReferencesRes, session] = await Promise.all([
         getApprovedProductionArtifactForSubmission(paper.id),
         getPublishedArchiveReferences(paper.id),

@@ -45,3 +45,9 @@ test("exports an author-supplied data availability statement", () => {
 
     assert.match(xml, /<sec sec-type="data-availability"><title>Data Availability<\/title><p>Data are available at https:\/\/example\.org\/dataset\/1\.<\/p><\/sec>/);
 });
+
+test("uses the permanent archive URL in self-uri", () => {
+    const xml = generateJatsXml({ settings: {}, paper: paper() });
+
+    assert.match(xml, /<self-uri content-type="html" xlink:href="https:\/\/ijitest\.org\/archives\/volume1\/issue1\/IJITEST-2026-001"\/>/);
+});

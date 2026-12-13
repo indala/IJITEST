@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
+import { INDEXING_PARTNERS_DATA } from '@/features/indexing/indexing-data';
 
 import type { JournalSettings } from '@/db/protocols';
 
@@ -15,96 +16,6 @@ interface IndexingClientProps {
 
 export default function IndexingClient({ settings }: IndexingClientProps) {
     const journalShortName = settings.journalShortName || 'IJITEST';
-
-    const activeAgencies = [
-        {
-            name: "Crossref (Official Member)",
-            category: "Digital Object Identifier (DOI)",
-            status: "Active Registration",
-            isCompleted: true,
-            desc: "Official Crossref member prefix allocating persistent DOIs and depositing bibliographic metadata for peer-reviewed research publications.",
-            link: "https://www.crossref.org",
-            identifier: "DOI Prefix: 10.68139",
-            badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200"
-        },
-        {
-            name: "ISSN International Centre (ROAD)",
-            category: "Scholarly Serial Directory",
-            status: "Registered",
-            isCompleted: true,
-            desc: "Official international standard serial registration recognized by UNESCO for open access scientific resources.",
-            link: "https://road.issn.org",
-            identifier: "E-ISSN: 3139-6887",
-            badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200"
-        },
-        {
-            name: "Semantic Scholar (AI2)",
-            category: "AI Research & Citation Graph",
-            status: "Active Indexing & AI Discovery",
-            isCompleted: true,
-            desc: "AI-driven scientific literature search engine and citation graph developed by the Allen Institute for AI, indexing published research for global visibility.",
-            link: "https://www.semanticscholar.org",
-            identifier: "Automated AI Discovery",
-            badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200"
-        },
-        {
-            name: "OpenAIRE",
-            category: "European Scholarly Hub",
-            status: "Indexed & Disclosed",
-            isCompleted: true,
-            desc: "European open-access research infrastructure connecting publication metadata and scholarly outputs globally.",
-            link: "https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.22016453",
-            identifier: "OpenAIRE Verified",
-            badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200"
-        },
-        {
-            name: "Zenodo (CERN / OpenAIRE)",
-            category: "Open Science Repository",
-            status: "Deposited & Persistent",
-            isCompleted: true,
-            desc: "Global open science repository hosted by CERN providing permanent digital object identifiers (DOIs) and preservation.",
-            link: "https://zenodo.org/communities/ijitest/records?q=&l=list&p=1&s=10&sort=newest",
-            identifier: "Community Repository",
-            badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200"
-        },
-        {
-            name: "OpenAlex",
-            category: "Global Research Graph",
-            status: "Indexing Integration",
-            isCompleted: false,
-            desc: "Next-generation, fully open global index of millions of scholarly publications, authors, and citation networks.",
-            identifier: "Evaluation in Progress",
-            badgeColor: "bg-blue-100 text-blue-800 border-blue-200"
-        },
-        {
-            name: "CiteFactor",
-            category: "Academic Journal Indexing",
-            status: "Under Evaluation",
-            isCompleted: false,
-            desc: "Indexing service providing access to quality scholarly publications to expand international citations.",
-            identifier: "Application Submitted",
-            badgeColor: "bg-blue-100 text-blue-800 border-blue-200"
-        },
-        {
-            name: "SJIFactor",
-            category: "Scientific Journal Impact Factor",
-            status: "Under Evaluation (2026)",
-            isCompleted: false,
-            desc: "Comprehensive evaluation database assessing editorial quality, citations, and scholarly standing with an official journal passport.",
-            link: "https://sjifactor.com/passport.php?id=25877",
-            identifier: "SJIF ID: 25877",
-            badgeColor: "bg-blue-100 text-blue-800 border-blue-200"
-        },
-        {
-            name: "Google Scholar",
-            category: "Citation & Discovery",
-            status: "Active Crawling",
-            isCompleted: false,
-            desc: "Scholarly search engine indexing peer-reviewed papers with full-text search and citation metrics.",
-            identifier: "Automated Discovery",
-            badgeColor: "bg-blue-100 text-blue-800 border-blue-200"
-        }
-    ];
 
     const techSpecs = [
         { title: "SJIF Evaluation", desc: "Annual impact factor assessment by SJIF for scientific validation.", icon: BarChart3 },
@@ -155,9 +66,14 @@ export default function IndexingClient({ settings }: IndexingClientProps) {
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            {activeAgencies.map((agency, idx) => (
-                                <Card 
-                                    key={idx} 
+                            {INDEXING_PARTNERS_DATA.map((agency) => {
+                                const isCompleted = agency.stage !== "in_progress";
+                                const badgeColor = isCompleted
+                                    ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                    : "bg-blue-100 text-blue-800 border-blue-200";
+                                return (
+                                <Card
+                                    key={agency.id}
                                     className="p-4 rounded-xl border border-border/70 bg-card hover:border-primary/30 transition-all duration-200 flex flex-col justify-between group"
                                 >
                                     <div className="space-y-2">
@@ -170,8 +86,8 @@ export default function IndexingClient({ settings }: IndexingClientProps) {
                                                     {agency.name}
                                                 </h3>
                                             </div>
-                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-label border shadow-2xs ${agency.badgeColor} `}>
-                                                {agency.isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
+                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-label border shadow-2xs ${badgeColor}`}>
+                                                {isCompleted && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
                                                 {agency.status}
                                             </span>
                                         </div>
@@ -200,7 +116,8 @@ export default function IndexingClient({ settings }: IndexingClientProps) {
                                         )}
                                     </div>
                                 </Card>
-                            ))}
+                                );
+                            })}
                         </div>
                     </section>
 

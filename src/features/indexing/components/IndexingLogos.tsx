@@ -1,3 +1,6 @@
+import type { ComponentType } from "react";
+import { INDEXING_PARTNERS_DATA } from "@/features/indexing/indexing-data";
+
 export function CrossrefLogo({ className = "h-7 w-auto" }: { className?: string }) {
     return (
         <svg viewBox="0 0 200 48" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-label="Crossref DOI">
@@ -196,79 +199,27 @@ export function OpenAlexLogo({ className = "h-7 w-auto" }: { className?: string 
     );
 }
 
-export const INDEXING_PARTNERS = [
-    {
-        name: "Crossref",
-        Component: CrossrefLogo,
-        category: "Digital Object Identifiers",
-        status: "Active Registration",
-        link: "https://search.crossref.org/search/works?q=ijitest&from_ui=yes",
-        verified: true
-    },
-    {
-        name: "ISSN International Centre",
-        Component: IssnLogo,
-        category: "UNESCO Serial Directory",
-        status: "E-ISSN: 3139-6887",
-        link: "https://road.issn.org",
-        verified: true
-    },
-    {
-        name: "Semantic Scholar",
-        Component: SemanticScholarLogo,
-        category: "AI-Powered Research Graph",
-        status: "Active Indexing",
-        link: "https://www.semanticscholar.org",
-        verified: true
-    },
-    {
-        name: "Google Scholar",
-        Component: GoogleScholarLogo,
-        category: "Citation Index & Discovery",
-        status: "Automated Metadata",
-        link: "https://scholar.google.com/scholar?hl=en&scisbd=1&as_sdt=0%2C5&q=site%3Aijitest.org",
-        verified: true
-    },
-    {
-        name: "OpenAlex",
-        Component: OpenAlexLogo,
-        category: "Open Bibliographic Catalog",
-        status: "Indexed Source",
-        link: "https://openalex.org/sources/S7407121890",
-        verified: true
-    },
-    {
-        name: "Zenodo (CERN)",
-        Component: ZenodoLogo,
-        category: "Open Science Repository",
-        status: "Community Archive",
-        link: "https://zenodo.org/communities/ijitest/records?q=&l=list&p=1&s=10&sort=newest",
-        verified: true
-    },
-    {
-        name: "CiteSeerX",
-        Component: CiteSeerXLogo,
-        category: "Computer & Information Science",
-        status: "Metadata Disclosed",
-        verified: true
-    },
-    {
-        name: "CiteFactor",
-        Component: CiteFactorLogo,
-        category: "Academic Scientific Journals",
-        status: "Under Evaluation",
-        link: "https://www.citefactor.org",
-        verified: false
-    },
-    {
-        name: "OpenAIRE EXPLORE",
-        Component: OpenAireLogo,
-        category: "European Research Infrastructure",
-        status: "Verified Record",
-        link: "https://explore.openaire.eu/search/result?pid=10.5281%2Fzenodo.22016453",
-        verified: true
-    }
-];
+const LOGO_COMPONENTS: Record<string, ComponentType<{ className?: string }>> = {
+    crossref: CrossrefLogo,
+    issn: IssnLogo,
+    "semantic-scholar": SemanticScholarLogo,
+    "google-scholar": GoogleScholarLogo,
+    openalex: OpenAlexLogo,
+    zenodo: ZenodoLogo,
+    citeseerx: CiteSeerXLogo,
+    citefactor: CiteFactorLogo,
+    openaire: OpenAireLogo,
+};
+
+export const INDEXING_PARTNERS = INDEXING_PARTNERS_DATA
+    .filter((partner) => partner.showInLogoGrid && LOGO_COMPONENTS[partner.id])
+    .map((partner) => ({
+        name: partner.shortName,
+        Component: LOGO_COMPONENTS[partner.id]!,
+        category: partner.category,
+        status: partner.status,
+        link: partner.link,
+    }));
 
 export function NowIndexingGrid() {
     return (
