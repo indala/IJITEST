@@ -110,6 +110,7 @@ test("generates JATS 1.3 from immutable metadata, sections and reference snapsho
     assert.ok(xml.includes('<pub-id pub-id-type="doi">10.1234/example</pub-id>'));
     assert.match(xml, /<sec sec-type="funding">/);
     assert.match(xml, /<sec sec-type="data-availability">/);
+    assert.match(xml, /<self-uri content-type="html" xlink:href="https:\/\/ijitest\.org\/archives\/volume1\/issue1\/IJITEST-2026-001"\/>/);
     assert.doesNotMatch(xml, /<!DOCTYPE/);
 });
 

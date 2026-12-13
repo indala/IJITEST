@@ -40,7 +40,6 @@ export const metadata: Metadata = {
     telephone: false,
   },
   alternates: {
-    canonical: '/',
     types: {
       'application/rss+xml': '/api/feed/rss',
       'application/atom+xml': '/api/feed/atom',
