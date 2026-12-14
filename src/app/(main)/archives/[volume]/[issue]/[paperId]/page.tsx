@@ -208,6 +208,19 @@ export default async function PaperDetailPage({ params }: { params: Promise<Pape
         getServerSession(),
     ]);
 
+    const userRole = session?.user.role;
+    const userEmail = session?.user.email?.trim().toLowerCase();
+    const paperAuthorEmail = paper.authorEmail && paper.authorEmail !== 'N/A'
+        ? paper.authorEmail.trim().toLowerCase()
+        : null;
+    const canDownloadCertificate = Boolean(
+        session?.user && (
+            userRole === 'admin' ||
+            userRole === 'editor' ||
+            (userEmail && paperAuthorEmail && userEmail === paperAuthorEmail)
+        )
+    );
+
     return (
         <div className="bg-muted/15 min-h-screen pb-12">
             <PageHeader
@@ -232,6 +245,7 @@ export default async function PaperDetailPage({ params }: { params: Promise<Pape
                 archiveReferenceRun={archiveReferencesRes.success ? archiveReferencesRes.data?.run ?? null : null}
                 archiveReferences={archiveReferencesRes.success ? archiveReferencesRes.data?.references ?? [] : []}
                 canManageReferences={session?.user.role === 'admin' || session?.user.role === 'editor'}
+                canDownloadCertificate={canDownloadCertificate}
             />
 
             <JsonLd
