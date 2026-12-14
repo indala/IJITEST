@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import type { PublishedPaperUI, RelatedArticle } from "@/db/contracts";
 import CitationSection from "./CitationSection";
-import { PaperViewTracker, DownloadPaperButton } from "./PaperActions";
+import { PaperViewTracker, DownloadPaperButton, DownloadCertificateButton } from "./PaperActions";
 import { CrossrefLogo } from "@/features/indexing/components/IndexingLogos";
 import { CrossmarkDialog } from "./CrossmarkDialog";
 import { RelatedArticlesPanel } from "./RelatedArticlesPanel";
@@ -31,6 +31,7 @@ interface PaperDetailClientProps {
     archiveReferenceRun?: ReferenceExtractionRun | null;
     archiveReferences?: SubmissionReference[];
     canManageReferences?: boolean;
+    canDownloadCertificate?: boolean;
 }
 
 const OrcidIcon = ({ orcid }: { orcid: string }) => (
@@ -47,7 +48,7 @@ const OrcidIcon = ({ orcid }: { orcid: string }) => (
     </a>
 );
 
-export default function PaperDetailClient({ paper, mode = 'archive', relatedArticles, approvedJatsXml, archiveReferenceRun, archiveReferences, canManageReferences }: PaperDetailClientProps) {
+export default function PaperDetailClient({ paper, mode = 'archive', relatedArticles, approvedJatsXml, archiveReferenceRun, archiveReferences, canManageReferences, canDownloadCertificate = false }: PaperDetailClientProps) {
     const isRetracted = paper.status === 'retracted';
     const isCorrigendum = paper.status === 'corrigendum';
 
@@ -182,6 +183,16 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                                 <Download className="w-4 h-4" />
                                 <span>Download PDF</span>
                             </DownloadPaperButton>
+
+                            {canDownloadCertificate && (
+                                <DownloadCertificateButton
+                                    paperId={paper.paperId}
+                                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-label font-bold text-emerald-900 transition-colors shadow-2xs cursor-pointer shrink-0"
+                                >
+                                    <Award className="w-4 h-4 text-emerald-700" />
+                                    <span>Download Certificate</span>
+                                </DownloadCertificateButton>
+                            )}
 
                             {paper.doi && (
                                 <a
@@ -390,6 +401,14 @@ export default function PaperDetailClient({ paper, mode = 'archive', relatedArti
                         >
                             <Download className="w-4 h-4" /> Download Full Paper
                         </DownloadPaperButton>
+                        {canDownloadCertificate && (
+                            <DownloadCertificateButton
+                                paperId={paper.paperId}
+                                className="w-full flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-900 py-2.5 rounded-lg font-bold text-body-sm shadow-2xs transition-all cursor-pointer"
+                            >
+                                <Award className="w-4 h-4 text-emerald-700" /> Download Certificate
+                            </DownloadCertificateButton>
+                        )}
                     </div>
 
                     {/* Citation Widget (Client Component) */}
