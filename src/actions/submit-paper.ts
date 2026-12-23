@@ -33,8 +33,8 @@ import { getServerSession } from "@/lib/auth";
 import { canReuseExistingAuthorAccount } from "@/lib/submission-identity";
 
 class ExistingAuthorAuthenticationRequiredError extends Error {
-    constructor() {
-        super("We could not associate this submission with an authenticated author account. Sign in using the corresponding-author email, or contact the editorial office for assistance.");
+    constructor(message = "An account with this email already exists. Please sign in to continue your submission.") {
+        super(message);
         this.name = "ExistingAuthorAuthenticationRequiredError";
     }
 }
@@ -218,6 +218,30 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
                     existingUser,
                     validated.data.authorEmail,
                 )) {
+                    if (!existingUser.isActive) {
+                        throw new ExistingAuthorAuthenticationRequiredError("This account is currently inactive. Please contact the editorial office for assistance.");
+                    }
+                    if (!existingUser.isEmailVerified || !existingUser.passwordHash) {
+                        const setupToken = crypto.randomBytes(32).toString('hex');
+                        const expires = new Date();
+                        expires.setHours(expires.getHours() + 168); // 7-day window for account setup
+
+                        await tx.delete(userInvitations).where(eq(userInvitations.email, validated.data.authorEmail));
+                        await tx.insert(userInvitations).values({
+                            email: validated.data.authorEmail,
+                            // userInvitations.role mysqlEnum does not include 'admin'
+                            role: existingUser.role === 'admin' ? 'editor' : existingUser.role,
+                            token: setupToken,
+                            expiresAt: expires,
+                        });
+
+                        return {
+                            status: "needs_setup" as const,
+                            setupToken,
+                            authorName: existingUser.name || validated.data.authorName,
+                            authorEmail: validated.data.authorEmail,
+                        };
+                    }
                     throw new ExistingAuthorAuthenticationRequiredError();
                 }
                 userId = existingUser.id;
@@ -377,8 +401,23 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
 
             await tx.insert(submissionFiles).values(fileRecords);
 
-            return { paperId, subId, mName, bName, cName: undefined, userId };
+            return { status: "created" as const, paperId, subId, mName, bName, cName: undefined, userId };
         });
+
+        if (result.status === "needs_setup") {
+            const baseUrl = process.env['NEXT_PUBLIC_APP_URL'] || 'https://ijitest.org';
+            const setupUrl = `${baseUrl}/auth/setup-password?token=${result.setupToken}&ctx=setup`;
+            const setupTemplate = await emailTemplates.passwordReset(result.authorName, setupUrl);
+            await sendEmail({
+                to: result.authorEmail,
+                subject: setupTemplate.subject,
+                html: setupTemplate.html,
+            });
+            return {
+                success: false,
+                error: "An account for this email hasn't finished setup yet. We've sent a password-setup link to your inbox—please complete it to verify your email, then resubmit your paper.",
+            };
+        }
 
         // 3. File Uploads (Happens post-transaction to strictly follow "DB First" rule)
         const relativeManuscriptPath = `submissions/${result.mName}`;
