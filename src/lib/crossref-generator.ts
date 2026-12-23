@@ -1,5 +1,6 @@
 import { stripHtmlTags } from "@/lib/utils";
 import type { PublishedPaperUI, Author, ProductionReferenceSnapshot } from "@/db/types";
+import { getArticleCanonicalUrl } from "./article-url";
 
 /**
  * Utility to escape XML special characters
@@ -86,7 +87,12 @@ export function generateCrossRefXml({
 
     // Build articles XML
     const articlesXml = validPapers.map((paper) => {
-        const canonicalUrl = `${baseUrl}/article/${paper.paperId.toLowerCase()}`;
+        const canonicalUrl = getArticleCanonicalUrl(
+            baseUrl,
+            paper.paperId,
+            paper.volumeNumber ?? volNum,
+            paper.issueNumber ?? issNum,
+        );
         const pdfUrl = paper.pdfUrl
             ? (paper.pdfUrl.startsWith('http') ? paper.pdfUrl : `${baseUrl}${paper.pdfUrl}`)
             : '';

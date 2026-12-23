@@ -5,15 +5,18 @@ import { getSettingsData } from '@/actions/settings';
 
 export async function generateMetadata(): Promise<Metadata> {
     const settings = await getSettingsData();
+    const shortName = settings['journalShortName'] || 'IJITEST';
+    const description = `Explore ${shortName}'s DOI registrations (Crossref, ISSN ROAD), open-access repository deposits (Zenodo, OpenAIRE), and active or in-progress indexing integrations (Semantic Scholar, OpenAlex, Google Scholar).`;
+
     return {
         title: 'Indexing & Abstracting',
-        description: `Explore the global discovery hubs where ${settings['journalShortName']} research is archived and indexed, including Google Scholar, CrossRef, and OpenAlex.`,
+        description,
         alternates: {
             canonical: '/indexing',
         },
         openGraph: {
-            title: `Global Indexing - ${settings['journalShortName']}`,
-            description: `Planned discovery hubs for inaugural 2026 volume.`,
+            title: `Global Indexing - ${shortName}`,
+            description,
             url: '/indexing',
             type: 'website',
         }

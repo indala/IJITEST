@@ -91,7 +91,7 @@ test("includes Crossref best-practice Version of Record (VOR) and valid crawler 
         papers: [paper({ pdfUrl: "/api/files/publications/paper_001.pdf" })],
     });
 
-    assert.match(xml, /<resource content_version="vor">https:\/\/ijitest\.org\/article\/ijitest-2026-001<\/resource>/);
+    assert.match(xml, /<resource content_version="vor">https:\/\/ijitest\.org\/archives\/volume1\/issue1\/IJITEST-2026-001<\/resource>/);
     assert.match(xml, /<ai:license_ref applies_to="vor">https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/<\/ai:license_ref>/);
     assert.match(xml, /<item crawler="iParadigms">\s*<resource>https:\/\/ijitest\.org\/api\/files\/publications\/paper_001\.pdf<\/resource>\s*<\/item>/);
     assert.doesNotMatch(xml, /crawler="similarity-check"/);

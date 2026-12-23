@@ -3,6 +3,7 @@ import type {
     ProductionReferenceSnapshot,
     ProductionSection,
 } from "@/db/types";
+import { tryGetArticleCanonicalUrl } from "@/lib/article-url";
 import type {
     ProductionSectionBlock,
     ProductionSectionContent,
@@ -358,9 +359,12 @@ export function generateProductionJatsXml(input: ProductionJatsInput): string {
         : "";
     const abstract = paragraphs(metadata["abstract"]);
     const abstractXml = abstract ? `<abstract>${abstract}</abstract>` : "";
-    const website = text(input.settings.journalWebsite).replace(/^https?:\/\//, "").replace(/\/$/, "");
-    const selfUri = website
-        ? `<self-uri content-type="html" xlink:href="${escapeXml(`https://${website}/article/${paperId.toLowerCase()}`)}"/>`
+    const website = text(input.settings.journalWebsite);
+    const canonicalUrl = website
+        ? tryGetArticleCanonicalUrl(website, paperId, publication["volumeNumber"] as number | string | undefined, publication["issueNumber"] as number | string | undefined)
+        : null;
+    const selfUri = canonicalUrl
+        ? `<self-uri content-type="html" xlink:href="${escapeXml(canonicalUrl)}"/>`
         : "";
 
     const referenceList = renderReferences(input.references);
