@@ -99,7 +99,8 @@ export default async function AnnouncementDetailPage({
                 ]}
             />
 
-            <div className="container-narrow max-w-4xl 2xl:max-w-5xl section-vertical space-y-6 2xl:space-y-8">
+            <div className="container-responsive section-vertical">
+                <div className="max-w-4xl 2xl:max-w-5xl mx-auto space-y-6 2xl:space-y-8">
                 {/* Navigation Bar & Tags */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
                     <Link
@@ -207,6 +208,7 @@ export default async function AnnouncementDetailPage({
                         </div>
                     )}
                 </article>
+                </div>
             </div>
         </div>
     );
