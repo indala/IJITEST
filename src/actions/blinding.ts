@@ -14,7 +14,9 @@ import {
 } from "@/db/schema";
 import type { BlindingChecklist } from "@/db/schema";
 import { getServerSession } from "@/lib/auth";
-import { downloadFileFromStorage } from "@/lib/fs-utils";
+import { downloadFileFromStorage, uploadFileToStorage, safeDeleteFile } from "@/lib/fs-utils";
+import { sha256File } from "@/lib/file-integrity";
+import { MAX_DOCUMENT_SIZE } from "@/lib/upload-limits";
 import { logSubmissionEvent } from "@/lib/event-log";
 import {
     dispatchVerifiedRevisionInvitationsService,
@@ -54,6 +56,140 @@ function isStaffRole(role: string): boolean {
 function isCompleteChecklist(fileType: (typeof REVIEWABLE_FILE_TYPES)[number], checklist: BlindingChecklist): boolean {
     return checklistKeys.every((key) => checklist[key] === true)
         && (fileType !== "supplementary" || checklist.supplementaryMaterialReviewed === true);
+}
+
+/**
+ * Staff-only upload or replacement of the anonymized blindedManuscript (.docx)
+ * on a submission's latest version. Resets blinding verification checks so the
+ * new file and any derived reviewerPdf must be re-verified before review.
+ */
+export async function uploadBlindedManuscript(
+    submissionId: number,
+    formData: FormData,
+): Promise<ActionResponse<{ fileId: number }>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !isStaffRole(session.user.role)) {
+            return { success: false, error: "Admin or editor access required." };
+        }
+        if (!Number.isSafeInteger(submissionId) || submissionId <= 0) {
+            return { success: false, error: "Invalid submission." };
+        }
+
+        const file = formData.get("blindedManuscript") as File | null;
+        if (!file || file.size === 0) {
+            return { success: false, error: "Please select a blinded manuscript (.docx) file." };
+        }
+
+        const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        const isDocx = file.name.toLowerCase().endsWith(".docx") || file.type === docxMime;
+        if (!isDocx) {
+            return { success: false, error: "Only .docx files are accepted for the blinded manuscript." };
+        }
+        if (file.size > MAX_DOCUMENT_SIZE) {
+            return { success: false, error: "Blinded manuscript file exceeds the 10MB size limit." };
+        }
+
+        const [version] = await db.select({ id: submissionVersions.id })
+            .from(submissionVersions)
+            .where(eq(submissionVersions.submissionId, submissionId))
+            .orderBy(desc(submissionVersions.versionNumber))
+            .limit(1);
+        if (!version) {
+            return { success: false, error: "Submission version not found." };
+        }
+
+        const contentSha256 = await sha256File(file);
+        const timestamp = Date.now();
+        const fileName = `blinded_manuscript_${submissionId}_${timestamp}.docx`;
+        const relativePath = `submissions/${fileName}`;
+        const fileUrl = `/api/files/${relativePath}`;
+
+        const buffer = Buffer.from(await file.arrayBuffer());
+        await uploadFileToStorage(relativePath, buffer, file.name);
+
+        let savedFileId: number;
+        try {
+            savedFileId = await db.transaction(async (tx) => {
+                const [existing] = await tx.select({ id: submissionFiles.id })
+                    .from(submissionFiles)
+                    .where(and(
+                        eq(submissionFiles.versionId, version.id),
+                        eq(submissionFiles.fileType, "blindedManuscript"),
+                    ))
+                    .limit(1);
+
+                let fileId: number;
+                if (existing) {
+                    await tx.update(submissionFiles)
+                        .set({
+                            fileUrl,
+                            originalName: file.name,
+                            fileSize: file.size,
+                            contentSha256,
+                        })
+                        .where(eq(submissionFiles.id, existing.id));
+                    fileId = existing.id;
+
+                    // Invalidate blinding verification for the replaced source file
+                    await tx.delete(submissionFileBlindingChecks)
+                        .where(eq(submissionFileBlindingChecks.submissionFileId, existing.id));
+                } else {
+                    const [inserted] = await tx.insert(submissionFiles).values({
+                        versionId: version.id,
+                        fileType: "blindedManuscript",
+                        fileUrl,
+                        originalName: file.name,
+                        fileSize: file.size,
+                        contentSha256,
+                    });
+                    fileId = inserted.insertId;
+                }
+
+                // Invalidate any existing reviewerPdf check because its source changed
+                const reviewerPdfs = await tx.select({ id: submissionFiles.id })
+                    .from(submissionFiles)
+                    .where(and(
+                        eq(submissionFiles.versionId, version.id),
+                        eq(submissionFiles.fileType, "reviewerPdf"),
+                    ));
+                if (reviewerPdfs.length > 0) {
+                    await tx.delete(submissionFileBlindingChecks)
+                        .where(inArray(submissionFileBlindingChecks.submissionFileId, reviewerPdfs.map((r) => r.id)));
+                }
+
+                return fileId;
+            });
+        } catch (dbErr) {
+            try { await safeDeleteFile(relativePath); } catch { }
+            throw dbErr;
+        }
+
+        await logSubmissionEvent({
+            submissionId,
+            eventType: "comment_added",
+            userId: session.user.id,
+            description: `Blinded manuscript (${file.name}) uploaded by editorial staff.`,
+            metadata: {
+                fileId: savedFileId,
+                fileType: "blindedManuscript",
+                fileSha256: contentSha256,
+            },
+        });
+
+        revalidatePath(`/admin/submissions/${submissionId}`);
+        revalidatePath(`/editor/submissions/${submissionId}`);
+        revalidatePath("/admin/reviews");
+        revalidatePath("/editor/reviews");
+
+        return {
+            success: true,
+            data: { fileId: savedFileId },
+            message: "Blinded manuscript uploaded. Generate the reviewer PDF and verify both files before assigning reviewers.",
+        };
+    } catch (error) {
+        return serverError(error, "upload blinded manuscript");
+    }
 }
 
 export async function getSubmissionBlindingFiles(
