@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, FileCheck2, FileWarning, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, FileCheck2, FileWarning, Loader2, RefreshCw, ShieldCheck, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { getSubmissionBlindingFiles, verifySubmissionFileBlinding, type BlindingReviewFile } from "@/actions/blinding";
+import { getSubmissionBlindingFiles, uploadBlindedManuscript, verifySubmissionFileBlinding, type BlindingReviewFile } from "@/actions/blinding";
 import { autoSyncBlindedManuscriptToReviewerPdf } from "@/actions/submissions";
 import type { BlindingChecklist } from "@/db/schema";
 
@@ -52,6 +52,8 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
     const [loading, setLoading] = useState(true);
     const [busyFileId, setBusyFileId] = useState<number | null>(null);
     const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+    const [isUploadingBlinded, setIsUploadingBlinded] = useState(false);
+    const blindedInputRef = useRef<HTMLInputElement | null>(null);
 
     const refresh = useCallback(async () => {
         const result = await getSubmissionBlindingFiles(submissionId);
@@ -96,7 +98,34 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
     }, [submissionId]);
 
     const reviewerPdfExists = useMemo(() => files.some((file) => file.fileType === "reviewerPdf"), [files]);
+    const blindedExists = useMemo(() => files.some((file) => file.fileType === "blindedManuscript"), [files]);
     const verifiedCount = files.filter((file) => file.status === "verified").length;
+
+    const handleUploadBlinded = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith(".docx")) {
+            toast.error("Only .docx files are accepted for the blinded manuscript.");
+            return;
+        }
+        setIsUploadingBlinded(true);
+        try {
+            const formData = new FormData();
+            formData.append("blindedManuscript", file);
+            const result = await uploadBlindedManuscript(submissionId, formData);
+            if (!result.success) {
+                toast.error(result.error || "Unable to upload blinded manuscript");
+                return;
+            }
+            toast.success(result.message || "Blinded manuscript uploaded.");
+            await refresh();
+        } catch {
+            toast.error("Unable to upload blinded manuscript");
+        } finally {
+            setIsUploadingBlinded(false);
+        }
+    };
 
     const updateChecklist = (fileId: number, key: keyof BlindingChecklist, checked: boolean) => {
         setChecklists((previous) => ({
@@ -238,7 +267,7 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
                     })
                 )}
 
-                {!reviewerPdfExists && files.some((file) => file.fileType === "blindedManuscript") && (
+                {!reviewerPdfExists && blindedExists && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed border-primary/30 p-3.5">
                         <div className="text-xs text-muted-foreground">Generate a separate reviewer PDF from the blinded source. The generated PDF must then be verified as a separate file.</div>
                         <Button type="button" size="sm" variant="outline" disabled={isGeneratingPdf} onClick={() => void handleGenerateReviewerPdf()}>
@@ -247,6 +276,33 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
                         </Button>
                     </div>
                 )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 p-3.5">
+                    <div className="text-xs text-muted-foreground">
+                        {blindedExists
+                            ? "Replace the anonymized blinded manuscript (.docx) if updates or additional redactions are needed. Replacing resets verification."
+                            : "Upload an anonymized blinded manuscript (.docx) with author names, affiliations, and identifying details removed."}
+                    </div>
+                    <input
+                        ref={blindedInputRef}
+                        type="file"
+                        accept=".docx"
+                        className="sr-only"
+                        onChange={(event) => void handleUploadBlinded(event)}
+                        disabled={isUploadingBlinded}
+                    />
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={blindedExists ? "outline" : "default"}
+                        disabled={isUploadingBlinded}
+                        onClick={() => blindedInputRef.current?.click()}
+                        className="shrink-0"
+                    >
+                        {isUploadingBlinded ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 mr-1.5" />}
+                        {blindedExists ? "Replace blinded .docx" : "Upload blinded .docx"}
+                    </Button>
+                </div>
             </CardContent>
         </Card>
     );

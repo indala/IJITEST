@@ -11,6 +11,8 @@ interface ManuscriptUploadDropzoneProps {
     control: Control<FormValues>;
     manuscriptFile: File | null;
     onManuscriptChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    blindedFile: File | null;
+    onBlindedChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     templateUrl?: JournalSettings['templateUrl'];
     isPending: boolean;
 }
@@ -19,6 +21,8 @@ export function ManuscriptUploadDropzone({
     control,
     manuscriptFile,
     onManuscriptChange,
+    blindedFile,
+    onBlindedChange,
     templateUrl,
     isPending,
 }: ManuscriptUploadDropzoneProps) {
@@ -77,6 +81,59 @@ export function ManuscriptUploadDropzone({
                                     </div>
                                     <p className="font-semibold text-gray-900">Upload Research Paper</p>
                                     <p className="text-label font-bold text-muted-foreground uppercase mt-1">DOCX Only</p>
+                                </div>
+                            )}
+                        </label>
+                    </div>
+                </div>
+
+                {/* Optional Blinded Manuscript Upload (for double-blind peer review) */}
+                <div className="space-y-4 mt-8">
+                    <div className="flex items-center gap-3 ml-1">
+                        <div className="w-10 h-10 rounded-xl bg-primary/5 text-primary flex items-center justify-center border border-primary/10">
+                            <FileText className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <FormLabel className="form-label-brand m-0">
+                                Blinded Manuscript (Optional)
+                            </FormLabel>
+                            <p className="text-caption text-muted-foreground">
+                                Anonymized copy with author names, emails, and affiliations removed for double-blind peer review.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="relative">
+                        <input
+                            type="file"
+                            onChange={onBlindedChange}
+                            className="sr-only"
+                            id="blinded-manuscript-upload"
+                            accept=".docx"
+                        />
+                        <label
+                            htmlFor="blinded-manuscript-upload"
+                            className={`flex flex-col items-center justify-center w-full min-h-[120px] border-2 border-dashed rounded-xl transition-all cursor-pointer shadow-sm relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
+                                blindedFile
+                                    ? "border-primary/50 bg-primary/5"
+                                    : "border-border/50 bg-card hover:border-primary/30 hover:bg-primary/5"
+                            } `}
+                        >
+                            {blindedFile ? (
+                                <div className="text-center px-4">
+                                    <div className="w-10 h-10 bg-primary text-primary-foreground rounded-lg flex items-center justify-center mx-auto mb-2 shadow-md">
+                                        <Check className="w-5 h-5" />
+                                    </div>
+                                    <p className="font-semibold text-gray-900 truncate max-w-[200px]">{blindedFile.name}</p>
+                                    <p className="text-label font-bold text-primary/60 uppercase mt-1">Ready to upload</p>
+                                </div>
+                            ) : (
+                                <div className="text-center">
+                                    <div className="w-10 h-10 bg-muted/20 border border-border/50 rounded-lg flex items-center justify-center mx-auto mb-2">
+                                        <Upload className="w-4 h-4 text-primary/40" />
+                                    </div>
+                                    <p className="font-semibold text-gray-900">Upload Blinded Copy</p>
+                                    <p className="text-label font-bold text-muted-foreground uppercase mt-1">DOCX Only • Max 10MB</p>
                                 </div>
                             )}
                         </label>

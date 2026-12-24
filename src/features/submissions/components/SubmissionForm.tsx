@@ -24,6 +24,7 @@ interface SubmissionFormProps {
 
 export default function SubmissionForm({ initialSections }: SubmissionFormProps) {
     const [manuscriptFile, setManuscriptFile] = useState<File | null>(null);
+    const [blindedFile, setBlindedFile] = useState<File | null>(null);
     const [sections, setSections] = useState<Section[]>(initialSections || []);
     const settings = useSettingsContext();
 
@@ -73,6 +74,7 @@ export default function SubmissionForm({ initialSections }: SubmissionFormProps)
                 });
                 form.reset();
                 setManuscriptFile(null);
+                setBlindedFile(null);
             } else if (result.error) {
                 toast.error(result.error);
             }
@@ -109,9 +111,12 @@ export default function SubmissionForm({ initialSections }: SubmissionFormProps)
         });
         
         formData.append("manuscript", manuscriptFile);
+        if (blindedFile) {
+            formData.append("blindedManuscript", blindedFile);
+        }
 
         formAction(formData);
-    }, [manuscriptFile, formAction]);
+    }, [manuscriptFile, blindedFile, formAction]);
 
     const onInvalid = useCallback((errors: Record<string, { message?: string }>) => {
         const firstErrorKey = Object.keys(errors || {})[0];
@@ -134,6 +139,19 @@ export default function SubmissionForm({ initialSections }: SubmissionFormProps)
         setManuscriptFile(file);
     }, []);
 
+    const handleBlindedChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] || null;
+        if (file && !file.name.toLowerCase().endsWith('.docx')) {
+            toast.error("Invalid File Type", {
+                description: "Only .docx files are accepted for the blinded manuscript."
+            });
+            e.target.value = '';
+            setBlindedFile(null);
+            return;
+        }
+        setBlindedFile(file);
+    }, []);
+
     if (localState?.success) {
         return (
             <SubmissionSuccessCard
@@ -154,6 +172,8 @@ export default function SubmissionForm({ initialSections }: SubmissionFormProps)
                     control={form.control}
                     manuscriptFile={manuscriptFile}
                     onManuscriptChange={handleManuscriptChange}
+                    blindedFile={blindedFile}
+                    onBlindedChange={handleBlindedChange}
                     templateUrl={settings['templateUrl']}
                     isPending={isPending}
                 />
