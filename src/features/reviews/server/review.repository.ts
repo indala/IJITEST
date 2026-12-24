@@ -181,6 +181,7 @@ export async function listUnassignedPapers(): Promise<UnassignedPaper[]> {
 
     return rows.map((row) => ({
         ...row,
+        isBlinded: Boolean(row.isBlinded),
         sectionTitle: row.sectionTitle ?? null,
         reviewerSuggestions: suggestionsBySubmission.get(row.id) ?? [],
     }));
