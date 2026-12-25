@@ -18,6 +18,7 @@ import { submissions, submissionVersions, reviewAssignments } from "@/db/schema"
 import { eq, and, desc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { getMySubmissions } from '@/actions/author-submissions';
+import { canReviewerAccessAssignment } from "@/lib/payment-policy";
 import type { DashboardSubmission } from "@/features/dashboard/components/DashboardRegistry";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -163,11 +164,19 @@ async function ReviewerQueueSection({ userId }: { userId: string }) {
                                     <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 opacity-60" /> Assigned {review.assignedAt ? new Date(review.assignedAt).toLocaleDateString() : 'N/A'}</span>
                                 </div>
                             </div>
-                            <Button asChild size="sm" className="bg-secondary h-8 px-3 font-semibold rounded-lg transition-colors">
-                                <Link href={`/reviewer/submissions/${review.submissionId}`}>
-                                    Evaluate <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                                </Link>
-                            </Button>
+                            {canReviewerAccessAssignment(review.status, review.deadline) ? (
+                                <Button asChild size="sm" className="bg-secondary h-8 px-3 font-semibold rounded-lg transition-colors">
+                                    <Link href={`/reviewer/submissions/${review.submissionId}`}>
+                                        Evaluate <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                                    </Link>
+                                </Button>
+                            ) : (
+                                <Button asChild size="sm" variant="outline" className="h-8 px-3 font-semibold rounded-lg transition-colors">
+                                    <Link href="/reviewer/reviews">
+                                        View Details <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                                    </Link>
+                                </Button>
+                            )}
                         </div>
                     </div>
                 ))}

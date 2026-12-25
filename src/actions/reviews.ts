@@ -667,6 +667,15 @@ export async function respondToReviewInvitation(
             }
         });
 
+        await invalidateReviewerAssignmentsCount(assignment.reviewerId);
+        updateTag(CACHE_TAGS.SUBMISSION(assignment.submissionId));
+        updateTag(CACHE_TAGS.SUBMISSIONS);
+        revalidatePath('/admin/reviews');
+        revalidatePath('/editor/reviews');
+        revalidatePath('/reviewer');
+        revalidatePath('/reviewer/reviews');
+        revalidatePath(`/reviewer/submissions/${assignment.submissionId}`);
+
         return {
             success: true,
             data: {
@@ -832,9 +841,13 @@ export async function revokeReviewerAssignment(
             },
         });
         await invalidateReviewerAssignmentsCount(result.assignment.reviewerId);
+        updateTag(CACHE_TAGS.SUBMISSION(result.assignment.submissionId));
+        updateTag(CACHE_TAGS.SUBMISSIONS);
         revalidatePath('/admin/reviews');
         revalidatePath('/editor/reviews');
         revalidatePath('/reviewer');
+        revalidatePath('/reviewer/reviews');
+        revalidatePath(`/reviewer/submissions/${result.assignment.submissionId}`);
         return { success: true, message: "Reviewer assignment revoked." };
     } catch (error) {
         console.error("Revoke Reviewer Assignment Error:", error);
