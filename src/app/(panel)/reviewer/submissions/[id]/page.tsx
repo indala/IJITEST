@@ -30,6 +30,25 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
+function AccessRestrictedView({ message }: { message?: string }) {
+    return (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
+            <div className="w-24 h-24 rounded-xl bg-rose-500/10 flex items-center justify-center mb-8 shadow-inner shadow-rose-500/5">
+                <Lock className="w-12 h-12 text-rose-600" />
+            </div>
+            <h2 className="mb-3">Access Restricted</h2>
+            <p className="opacity-60 max-w-sm mb-10">
+                {message || "This manuscript has not been assigned to your profile for technical evaluation."}
+            </p>
+            <Button asChild variant="outline" className="h-12 px-8 gap-3 font-bold tracking-widest rounded-xl transition-all uppercase shadow-sm cursor-pointer">
+                <Link className="cursor-pointer" href="/reviewer/reviews">
+                    <ArrowLeft className="w-4 h-4" /> Back to My Assignments
+                </Link>
+            </Button>
+        </div>
+    );
+}
+
 export default async function ReviewerSubmissionView({ params }: { params: Promise<SubmissionIdParam> }) {
     const { id: idStr } = await params;
     const id = parseInt(idStr);
@@ -43,7 +62,15 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
     if (isNaN(id)) return notFound();
 
     const response = await getSubmissionById(id);
-    if (!response.success || !response.data) return notFound();
+    if (!response.success) {
+        if (response.error?.startsWith("Unauthorized access")) {
+            return (
+                <AccessRestrictedView message="This manuscript is not currently available for review. Ensure you have accepted the invitation, the review deadline has not passed, and you are assigned to the latest version." />
+            );
+        }
+        return notFound();
+    }
+    if (!response.data) return notFound();
 
     const submission = response.data;
     const reviewerPdf = submission.latestVersion?.files.find((file) => file.fileType === 'reviewerPdf');
@@ -53,22 +80,7 @@ export default async function ReviewerSubmissionView({ params }: { params: Promi
     if (user.role === 'reviewer') {
         const isAssigned = submission.reviewAssignments?.some((assignment) => assignment.reviewerId === user.id);
         if (!isAssigned) {
-            return (
-                <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
-                    <div className="w-24 h-24 rounded-xl bg-rose-500/10 flex items-center justify-center mb-8 shadow-inner shadow-rose-500/5">
-                        <Lock className="w-12 h-12 text-rose-600" />
-                    </div>
-                    <h2 className="mb-3">Access Restricted</h2>
-                    <p className="opacity-60 max-w-sm mb-10">
-                        This manuscript has not been assigned to your profile for technical evaluation.
-                    </p>
-                    <Button asChild variant="outline" className="h-12 px-8 gap-3 font-bold tracking-widest rounded-xl transition-all uppercase shadow-sm cursor-pointer">
-                        <Link className="cursor-pointer" href="/reviewer/reviews">
-                            <ArrowLeft className="w-4 h-4" /> Back to My Assignments
-                        </Link>
-                    </Button>
-                </div>
-            );
+            return <AccessRestrictedView />;
         }
     }
 
