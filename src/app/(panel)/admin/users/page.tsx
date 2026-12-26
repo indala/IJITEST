@@ -1,6 +1,6 @@
 "use client";
 
-import { Users, UserPlus, Mail, Trash2, ShieldCheck, UserCog, AlertCircle, ShieldAlert, Search } from 'lucide-react';
+import { Users, UserPlus, Mail, Trash2, ShieldCheck, UserCog, AlertCircle, ShieldAlert, Search, X } from 'lucide-react';
 import { useUsers } from '@/features/users';
 import { userKeys } from '@/features/users';
 import { authClient } from '@/lib/auth-client';
@@ -13,6 +13,12 @@ import { runCleanupInactiveAuthors as cleanupAuthors } from '@/actions/author-su
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupButton,
+    InputGroupInput,
+} from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
 import {
     Dialog,
@@ -232,15 +238,31 @@ export default function UserManagement() {
                         <ShieldAlert className="w-3.5 h-3.5" />
                         {isCleaning ? "Cleaning..." : "Cleanup Inactive"}
                     </Button>
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                        <Input
-                            placeholder="Search by name or email..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="h-9 w-56 pl-8 bg-background border-border/70 focus-visible:ring-1 focus-visible:ring-primary text-body-sm rounded-lg"
-                            aria-label="Search users by name or email"
-                        />
+                    <div className="w-full sm:w-64">
+                        <InputGroup className="h-9 bg-background border-border/70">
+                            <InputGroupAddon align="inline-start">
+                                <Search className="size-4 text-muted-foreground" />
+                            </InputGroupAddon>
+                            <InputGroupInput
+                                type="search"
+                                placeholder="Search by name or email..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                aria-label="Search users by name or email"
+                                className="[&::-webkit-search-cancel-button]:hidden"
+                            />
+                            {searchQuery && (
+                                <InputGroupAddon align="inline-end">
+                                    <InputGroupButton
+                                        size="icon-xs"
+                                        onClick={() => setSearchQuery('')}
+                                        aria-label="Clear search"
+                                    >
+                                        <X className="size-3.5" />
+                                    </InputGroupButton>
+                                </InputGroupAddon>
+                            )}
+                        </InputGroup>
                     </div>
                     <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
                         <DialogTrigger asChild>

@@ -236,7 +236,7 @@ async function AdminDashboardContent() {
                 </Suspense>
             }
             extraActions={
-                <Button size="lg" asChild className="h-10 px-5 btn-primary font-semibold rounded-lg shadow-sm">
+                <Button asChild className="btn-primary panel-btn shadow-sm">
                     <Link href="/admin/users" className="flex items-center gap-2">
                         <UserPlus className="w-4 h-4" /> Users
                     </Link>

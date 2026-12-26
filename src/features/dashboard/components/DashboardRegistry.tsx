@@ -100,24 +100,22 @@ export function DashboardStatsGrid({ stats }: { stats: Stat[] }) {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
             {stats.map((stat) => (
                 <Card key={stat.label} className="border-border/50 shadow-2xs bg-card transition-all rounded-xl py-0">
-                    <CardContent className="p-2.5 sm:p-3.5">
-                        <div className="flex items-center justify-between mb-1.5 sm:mb-2">
-                            <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center border border-border/5 ${
+                    <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-3">
+                        <div className="flex flex-col items-start gap-2 min-w-0">
+                            <div className={`size-9 sm:size-10 rounded-lg flex items-center justify-center border border-border/5 shrink-0 ${
                                 stat.variant === 'primary' ? 'bg-primary/5 text-primary' : 'bg-muted/50 text-muted-foreground'
-                            } `}>
-                                <div className="[&>svg]:w-4 sm:[&>svg]:w-5 [&>svg]:h-4 sm:[&>svg]:h-5">
+                            }`}>
+                                <div className="[&>svg]:size-4 sm:[&>svg]:size-5">
                                     {(() => {
                                         const Icon = ICON_MAP[stat.icon] || Box;
                                         return <Icon />;
                                     })()}
                                 </div>
                             </div>
+                            <span className="panel-label block uppercase truncate w-full">{stat.label}</span>
                         </div>
-                        <div className="space-y-0.5">
-                            <p className="text-caption font-medium text-muted-foreground truncate">{stat.label}</p>
-                            <h3 className="text-base sm:text-lg 2xl:text-xl font-bold text-foreground">
-                                {typeof stat.value === 'number' ? <NumberTicker value={stat.value} prefix={stat.prefix || ""} /> : stat.value}
-                            </h3>
+                        <div className="panel-kpi shrink-0 text-right">
+                            {typeof stat.value === 'number' ? <NumberTicker value={stat.value} prefix={stat.prefix || ""} /> : stat.value}
                         </div>
                     </CardContent>
                 </Card>
@@ -138,7 +136,7 @@ export function DashboardRecentSubmissionsCard({
     return (
         <Card className="border-border/70 shadow-2xs bg-card rounded-xl py-0 gap-0">
             <CardHeader className="flex flex-row items-center justify-between p-3 sm:p-3.5 border-b border-border/70">
-                <CardTitle className="card-title-brand">
+                <CardTitle className="panel-section-title text-primary m-0">
                     {recentSubmissionsTitle}
                 </CardTitle>
                 <Button asChild variant="ghost" size="sm" className="text-primary hover:bg-primary/10 rounded-lg font-semibold h-8 px-2.5">
@@ -150,25 +148,25 @@ export function DashboardRecentSubmissionsCard({
             <CardContent className="p-0">
                 <div className="divide-y divide-border/50">
                     {recentSubmissions.length === 0 ? (
-                        <div className="p-8 text-center text-caption text-muted-foreground/50">No submissions found.</div>
+                        <div className="p-8 text-center panel-meta text-muted-foreground/60">No submissions found.</div>
                     ) : recentSubmissions.map((sub) => (
                         <Link
                             href={`/${role}/submissions/${sub.id}`}
                             key={sub.id}
-                            className="flex items-center justify-between px-3.5 py-2.5 sm:py-3 hover:bg-muted/30 transition-all group"
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:py-3 hover:bg-muted/30 transition-all group"
                         >
                             <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-9 h-7 rounded bg-muted/60 flex flex-col items-center justify-center text-caption font-bold text-muted-foreground border border-border/60 shrink-0">
+                                <div className="w-9 h-7 rounded bg-muted/60 flex flex-col items-center justify-center panel-label font-bold border border-border/60 shrink-0">
                                     <span className="text-primary">{sub.paperId?.split('-').pop()}</span>
                                 </div>
                                 <div className="min-w-0">
-                                    <h4 className="font-medium text-foreground truncate group-hover:text-primary transition-colors mb-0.5">{sub.title}</h4>
-                                    <p className="text-meta">
+                                    <div className="panel-body font-medium truncate group-hover:text-primary transition-colors">{sub.title}</div>
+                                    <span className="panel-meta block truncate">
                                         {sub.authorName} • {formatDate(sub.submittedAt)}
-                                    </p>
+                                    </span>
                                 </div>
                             </div>
-                            <Badge className={`px-2 py-0.5 text-badge font-semibold rounded-md border-none ${
+                            <Badge className={`px-2 py-0.5 text-2xs font-semibold rounded-md border-none shrink-0 capitalize ${
                                 sub.status === 'published' ? 'bg-emerald-50 text-emerald-600' :
                                 sub.status === 'rejected' ? 'bg-rose-50 text-rose-600' :
                                 'badge-brand'} `}>
@@ -187,7 +185,7 @@ export function DashboardApplicationsCard({ pendingApplications }: { pendingAppl
     return (
         <Card className="border-border/70 shadow-2xs bg-card rounded-xl">
             <CardHeader className="p-3.5 sm:p-4 border-b border-border/70 bg-muted/20">
-                <CardTitle className="font-semibold flex items-center gap-2">
+                <CardTitle className="panel-section-title flex items-center gap-2 m-0">
                     <ClipboardList className="w-4 h-4 text-primary" /> Pending Applications
                 </CardTitle>
             </CardHeader>
@@ -197,9 +195,9 @@ export function DashboardApplicationsCard({ pendingApplications }: { pendingAppl
                         <div key={app.id} className="p-3.5 space-y-2">
                             <div className="flex items-center justify-between">
                                 <Badge variant="outline" className="badge-brand font-medium h-5 rounded px-2">{app.type}</Badge>
-                                <span className="text-meta">{app.createdAt ? new Date(app.createdAt).toLocaleDateString() : ''}</span>
+                                <span className="panel-meta">{app.createdAt ? new Date(app.createdAt).toLocaleDateString() : ''}</span>
                             </div>
-                            <h5 className="font-medium">{app.fullName}</h5>
+                            <div className="panel-body font-medium">{app.fullName}</div>
                             <Button asChild size="sm" variant="outline" className="w-full h-8 rounded-lg hover:bg-muted font-medium">
                                 <Link href="/admin/applications">Review</Link>
                             </Button>
@@ -220,7 +218,7 @@ export function DashboardMySubmissionsGrid({ mySubmissions }: { mySubmissions: D
                         <div className="w-10 h-10 rounded-xl bg-card border border-border/70 flex items-center justify-center mx-auto">
                             <FileText className="w-5 h-5 text-muted-foreground/40" />
                         </div>
-                        <p className="text-caption text-muted-foreground px-4">Submit and track your own manuscripts from the portal.</p>
+                        <p className="panel-meta m-0 px-4">Submit and track your own manuscripts from the portal.</p>
                         <Button asChild className="btn-primary">
                             <Link href="/submit">Submit Paper</Link>
                         </Button>
@@ -230,8 +228,8 @@ export function DashboardMySubmissionsGrid({ mySubmissions }: { mySubmissions: D
                 <Card key={paper.id} className="border-border/70 shadow-2xs bg-card hover:border-primary/30 transition-all group overflow-hidden rounded-xl py-0 gap-0">
                     <div className="p-3 sm:p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
-                            <Badge variant="outline" className="text-meta px-2 py-0.5 rounded border-border/70">ID: {paper.paperId}</Badge>
-                            <Badge className={`text-meta py-0.5 px-2.5 border-none rounded ${
+                            <Badge variant="outline" className="panel-meta px-2 py-0.5 rounded border-border/70">ID: {paper.paperId}</Badge>
+                            <Badge className={`panel-meta py-0.5 px-2.5 border-none rounded capitalize ${
                                     paper.status === 'published' ? 'bg-emerald-50 text-emerald-600' :
                                     paper.status === 'rejected' ? 'bg-rose-50 text-rose-600' :
                                     'badge-brand'
@@ -239,9 +237,9 @@ export function DashboardMySubmissionsGrid({ mySubmissions }: { mySubmissions: D
                                 {paper.status}
                             </Badge>
                         </div>
-                        <h3 className="font-semibold text-foreground line-clamp-2 h-10 group-hover:text-primary transition-colors leading-snug">{paper.title}</h3>
+                        <div className="panel-body font-semibold line-clamp-2 h-10 group-hover:text-primary transition-colors leading-snug">{paper.title}</div>
                         <div className="flex items-center justify-between pt-3 border-t border-border/50">
-                            <span className="text-meta flex items-center gap-1.5"><Clock className="w-3 h-3" /> {formatDate(paper.submittedAt)}</span>
+                            <span className="panel-meta flex items-center gap-1.5"><Clock className="w-3 h-3" /> {formatDate(paper.submittedAt)}</span>
                             <Button asChild variant="ghost" size="sm" className="h-8 px-3 text-primary hover:bg-primary/10 rounded-lg font-semibold">
                                 <Link href={`/track?id=${paper.paperId}`} className="flex items-center gap-1.5">
                                     Track <ExternalLink className="w-3 h-3" />
@@ -272,10 +270,10 @@ export function DashboardActivityOverviewCard({
 }) {
     return (
         <Card className="p-3.5 sm:p-4 border-border/70 shadow-2xs bg-card rounded-xl">
-            <h4 className="text-label text-muted-foreground mb-3 uppercase">Activity Overview</h4>
+            <div className="panel-label mb-3 uppercase">Activity Overview</div>
             <div className="space-y-3">
                 <div>
-                    <div className="flex justify-between text-label mb-1 uppercase">
+                    <div className="flex justify-between panel-label mb-1 uppercase">
                         <span>{metricsLabels.pubRate}</span>
                         <span>{percentages.pub.toFixed(1)}%</span>
                     </div>
@@ -287,7 +285,7 @@ export function DashboardActivityOverviewCard({
                     </div>
                 </div>
                 <div>
-                    <div className="flex justify-between text-label mb-1 uppercase">
+                    <div className="flex justify-between panel-label mb-1 uppercase">
                         <span>{metricsLabels.revRate}</span>
                         <span>{percentages.rev.toFixed(1)}%</span>
                     </div>
@@ -316,32 +314,32 @@ export function DashboardHealthSectionView({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
             <Card className="lg:col-span-2 border-border/70 shadow-2xs bg-card overflow-hidden rounded-xl py-0 gap-0">
                 <CardHeader className="p-3 sm:p-3.5 border-b border-border/70 flex flex-row items-center justify-between bg-muted/20">
-                    <CardTitle className="font-semibold flex items-center gap-2 text-foreground">
+                    <CardTitle className="panel-section-title flex items-center gap-2 m-0">
                         <Users className="w-4 h-4 text-primary" /> Active Users
                     </CardTitle>
                     {role === 'admin' && (
-                        <Button size="sm" asChild className="btn-primary">
+                        <Button size="sm" asChild className="btn-primary h-8">
                             <Link href="/admin/users">Manage</Link>
                         </Button>
                     )}
                 </CardHeader>
                 <CardContent className="p-0">
                     {allStaff.length === 0 ? (
-                        <div className="p-12 text-center text-caption text-muted-foreground/40">No users found.</div>
+                        <div className="p-12 text-center panel-meta text-muted-foreground/60">No users found.</div>
                     ) : (
                         <div className="divide-y divide-border/50">
                             {allStaff.map((staff) => (
                                 <div key={staff.id} className="p-3 px-4 flex items-center justify-between hover:bg-muted/30 transition-all">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-lg bg-primary/5 text-primary flex items-center justify-center font-bold text-body-sm border border-primary/10">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="size-8 rounded-lg bg-primary/5 text-primary flex items-center justify-center panel-label font-bold border border-primary/10 shrink-0">
                                             {staff.fullName?.charAt(0) || staff.email?.charAt(0) || 'U'}
                                         </div>
-                                        <div>
-                                            <h5 className="font-medium text-foreground leading-none mb-1">{staff.fullName || staff.email}</h5>
-                                            <p className="text-meta">{staff.role}</p>
+                                        <div className="min-w-0">
+                                            <div className="panel-body font-medium leading-tight truncate">{staff.fullName || staff.email}</div>
+                                            <span className="panel-meta block capitalize">{staff.role}</span>
                                         </div>
                                     </div>
-                                    <Badge variant="outline" className={`text-meta h-5 border-none px-2 rounded ${
+                                    <Badge variant="outline" className={`panel-meta h-5 border-none px-2 rounded capitalize shrink-0 ${
                                             staff.role === 'admin' ? 'bg-rose-50 text-rose-600' :
                                             staff.role === 'editor' ? 'badge-brand' :
                                             'bg-emerald-50 text-emerald-600'
@@ -356,23 +354,23 @@ export function DashboardHealthSectionView({
             </Card>
 
             <Card className="border-border/70 shadow-2xs bg-card rounded-xl">
-                <CardHeader className="p-4 border-b border-border/70 bg-muted/20">
-                    <CardTitle className="font-semibold">System Health</CardTitle>
+                <CardHeader className="p-3.5 sm:p-4 border-b border-border/70 bg-muted/20">
+                    <CardTitle className="panel-section-title m-0">System Health</CardTitle>
                 </CardHeader>
-                <CardContent className="p-4 space-y-2">
+                <CardContent className="p-3.5 sm:p-4 space-y-2">
                     {healthMetrics.map((metric) => (
-                        <div key={metric.label} className="p-3 rounded-lg bg-muted/20 border border-border/50 space-y-0.5 hover:bg-muted/30 transition-all">
-                            <div className="flex justify-between items-center text-caption font-semibold text-muted-foreground">
+                        <div key={metric.label} className="p-3 rounded-lg bg-muted/20 border border-border/50 space-y-1 hover:bg-muted/30 transition-all">
+                            <div className="flex justify-between items-center panel-label">
                                 <span className="flex items-center gap-1.5">
                                     {(() => {
                                         const Icon = ICON_MAP[metric.icon] || Box;
-                                        return <Icon className="w-3 h-3" />;
+                                        return <Icon className="w-3.5 h-3.5" />;
                                     })()}
                                     {metric.label}
                                 </span>
-                                <span className={metric.status === 'Optimal' || metric.status === 'Healthy' || metric.status === 'Excellent' ? 'text-emerald-500' : 'text-amber-500'}>{metric.status}</span>
+                                <span className={metric.status === 'Optimal' || metric.status === 'Healthy' || metric.status === 'Excellent' ? 'text-emerald-600' : 'text-amber-600'}>{metric.status}</span>
                             </div>
-                            <p className="font-medium text-foreground">{metric.value}</p>
+                            <div className="panel-body font-semibold">{metric.value}</div>
                         </div>
                     ))}
                 </CardContent>
@@ -408,24 +406,17 @@ export function DashboardRegistry({
         <section className="space-y-3 sm:space-y-4">
             {/* Header Section - Renders instantly */}
             <header className="panel-header">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="badge-brand font-medium px-2 py-0.5 rounded-md capitalize text-2xs sm:text-xs">
-                            {role}
-                        </Badge>
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span className="text-meta" suppressHydrationWarning>
-                            {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric', day: 'numeric' })}
+                <h1 className="panel-title m-0">
+                    Welcome back, {user?.profile?.fullName || user?.name || user?.email}
+                </h1>
+                <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3">
+                    <span className="panel-meta inline-flex items-center gap-2 whitespace-nowrap" suppressHydrationWarning>
+                        <span className="relative flex size-2 shrink-0">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
                         </span>
-                    </div>
-                    <h1 className="panel-title font-bold text-primary m-0">
-                        {role.charAt(0).toUpperCase() + role.slice(1)} Dashboard
-                    </h1>
-                    <p className="text-body-sm text-muted-foreground m-0">
-                        Logged in as <span className="font-medium text-foreground">{user?.profile?.fullName || user?.name || user?.email}</span>
-                    </p>
-                </div>
-                <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                        {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric', day: 'numeric' })}
+                    </span>
                     {extraActions}
                 </div>
             </header>
@@ -439,9 +430,9 @@ export function DashboardRegistry({
 
             <Tabs defaultValue="overview" className="space-y-2.5 sm:space-y-4">
                 <TabsList className="bg-muted/50 flex flex-wrap sm:inline-flex justify-start h-auto gap-1 rounded-xl border border-border/70 p-1">
-                    <TabsTrigger value="overview" className="px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-medium transition-all text-xs sm:text-body-sm">Overview</TabsTrigger>
-                    <TabsTrigger value="my-papers" className="px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-medium transition-all text-xs sm:text-body-sm">My Papers</TabsTrigger>
-                    <TabsTrigger value="infrastructure" className="px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-medium transition-all text-xs sm:text-body-sm">Health</TabsTrigger>
+                    <TabsTrigger value="overview" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">Overview</TabsTrigger>
+                    <TabsTrigger value="my-papers" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">My Papers</TabsTrigger>
+                    <TabsTrigger value="infrastructure" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">Health</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview" className="space-y-3 sm:space-y-4">
@@ -485,7 +476,7 @@ export function DashboardRegistry({
                             {role === 'editor' && (
                                 <Card className="border-border/70 shadow-2xs bg-card h-full rounded-xl">
                                     <CardHeader className="p-3.5 sm:p-4 border-b border-border/70 bg-muted/20">
-                                        <CardTitle className="font-semibold flex items-center gap-2">
+                                        <CardTitle className="panel-section-title flex items-center gap-2 m-0">
                                             <ClipboardList className="w-4 h-4 text-primary" /> Active Tasks
                                         </CardTitle>
                                     </CardHeader>
@@ -495,7 +486,7 @@ export function DashboardRegistry({
                                             { icon: <ShieldCheck className="w-4 h-4" />, label: 'Peer Review Oversight' },
                                             { icon: <AlertCircle className="w-4 h-4" />, label: 'Workflow Deadlines' }
                                         ].map((task, i) => (
-                                            <div key={i} className="flex items-center gap-3 text-caption text-muted-foreground group">
+                                            <div key={i} className="flex items-center gap-3 panel-meta group">
                                                 <div className="group-hover:text-primary transition-colors">
                                                     {task.icon}
                                                 </div>

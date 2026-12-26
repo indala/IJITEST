@@ -267,20 +267,19 @@ async function ReviewerDashboardContent() {
     return (
         <section className="space-y-4">
             {/* Header / Welcome Area - Renders immediately */}
-            <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border/70 pb-3 sm:pb-4">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="badge-brand font-medium px-2.5 py-0.5 rounded-md">Reviewer Portal</Badge>
-                    </div>
-                    <h1 className="panel-title font-bold text-primary">
-                        Reviewer Dashboard
-                    </h1>
-                    <p className="panel-subtitle text-body-sm text-muted-foreground">
-                        Logged in as <span className="font-semibold text-foreground">{user.name || user.email}</span>
-                    </p>
-                </div>
-                <div className="flex items-center gap-2.5">
-                    <Button asChild size="sm" className="btn-primary h-9 font-semibold rounded-lg shadow-2xs">
+            <header className="panel-header">
+                <h1 className="panel-title m-0">
+                    Welcome back, {user.name || user.email}
+                </h1>
+                <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3">
+                    <span className="panel-meta inline-flex items-center gap-2 whitespace-nowrap" suppressHydrationWarning>
+                        <span className="relative flex size-2 shrink-0">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+                        </span>
+                        {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric', day: 'numeric' })}
+                    </span>
+                    <Button asChild className="btn-primary panel-btn shadow-2xs">
                         <Link href="/reviewer/reviews">View Assignments</Link>
                     </Button>
                 </div>

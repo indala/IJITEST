@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import {
     Sidebar,
     SidebarContent,
-    SidebarFooter,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
@@ -66,16 +65,27 @@ export function PanelSidebar({
                 </Tooltip>
             )}
 
-            <SidebarHeader className="h-16 flex flex-row items-center justify-between px-6 border-b border-border/70 overflow-hidden">
-                <Link href="/" className="flex items-center gap-3 group cursor-pointer shrink-0" onClick={() => setOpenMobile(false)}>
+            <SidebarHeader
+                className={cn(
+                    "h-14 flex flex-row items-center border-b border-border/70 overflow-hidden shrink-0",
+                    isCollapsed ? "justify-center px-0" : "justify-between gap-2 px-4 sm:px-5 lg:px-6"
+                )}
+            >
+                <Link
+                    href="/"
+                    className={cn(
+                        "flex items-center gap-2.5 sm:gap-3 group cursor-pointer min-w-0",
+                        !isCollapsed && "flex-1"
+                    )}
+                    onClick={() => setOpenMobile(false)}
+                >
                     <div className="bg-primary size-8 rounded-lg flex items-center justify-center shadow-lg shadow-primary/10 group-hover:scale-105 transition-transform shrink-0">
-                        <Layers className="size-5 text-white stroke-2"/>
+                        <Layers className="size-4.5 text-white stroke-2" />
                     </div>
                     {!isCollapsed && (
-                        <div className="space-y-0.5 whitespace-nowrap opacity-100 transition-opacity duration-300">
-                            <span className="font-serif font-bold text-primary text-sm leading-none block tracking-tight">IJITEST</span>
-                            <span className="text-2xs uppercase font-semibold tracking-wider text-muted-foreground block">Portal</span>
-                        </div>
+                        <h1 className="panel-brand truncate m-0 opacity-100 transition-opacity duration-300">
+                            IJITEST Portal
+                        </h1>
                     )}
                 </Link>
 
@@ -85,10 +95,10 @@ export function PanelSidebar({
                         variant="ghost"
                         size="icon"
                         aria-label="Close sidebar"
-                        className="size-10 text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="size-8 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
                         onClick={() => setOpenMobile(false)}
                     >
-                        <X className="size-6" />
+                        <X className="size-5" />
                     </Button>
                 )}
             </SidebarHeader>
@@ -127,7 +137,7 @@ export function PanelSidebar({
                                             )}
                                         </div>
                                         {!isCollapsed && (
-                                            <span className="font-medium text-body-sm flex-1 flex items-center justify-between">
+                                            <span className="panel-nav-item flex-1 flex items-center justify-between">
                                                 <span>{item.labelOverrides?.[user?.role || ''] || item.name}</span>
                                                 {item.name === 'Messages' && unreadCount > 0 && (
                                                     <span className="bg-secondary text-secondary-foreground text-badge font-black tracking-normal px-2 py-0.5 rounded-full shrink-0 min-w-5 text-center mr-2 shadow-xs">
@@ -141,31 +151,26 @@ export function PanelSidebar({
                             </SidebarMenuItem>
                         );
                     })}
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            size="lg"
+                            tooltip="Logout"
+                            onClick={handleLogout}
+                            className={cn(
+                                "h-11 2xl:h-12 w-full px-3.5 rounded-xl transition-all text-rose-600 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer flex items-center gap-3.5",
+                                isCollapsed && "px-0 justify-center h-12"
+                            )}
+                        >
+                            <div className="size-8 2xl:size-9 rounded-lg flex items-center justify-center transition-all shrink-0 bg-rose-500/10 text-rose-600">
+                                <LogOut className="size-4 2xl:size-5" />
+                            </div>
+                            {!isCollapsed && (
+                                <span className="panel-nav-item flex-1 text-left">Logout</span>
+                            )}
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarContent>
-
-            <SidebarFooter className="p-4 border-t border-border/70 mt-auto">
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            variant="ghost"
-                            className={cn(
-                                "w-full justify-start gap-4 h-12 px-4 text-rose-600 hover:bg-rose-500/10 rounded-lg transition-all font-medium cursor-pointer",
-                                isCollapsed && "justify-center px-0"
-                            )}
-                            onClick={handleLogout}
-                        >
-                            <LogOut className="size-5 shrink-0" />
-                            {!isCollapsed && <span>Logout</span>}
-                        </Button>
-                    </TooltipTrigger>
-                    {isCollapsed && (
-                        <TooltipContent side="right" className="font-bold bg-rose-600 text-white border-none">
-                            Logout
-                        </TooltipContent>
-                    )}
-                </Tooltip>
-            </SidebarFooter>
         </Sidebar>
     );
 }
