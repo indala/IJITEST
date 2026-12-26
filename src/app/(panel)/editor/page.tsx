@@ -6,18 +6,18 @@ import { getServerSession } from "@/lib/auth";
 import { db } from '@/lib/db';
 import * as schema from "@/db/schema";
 import { eq, desc, sql, count, and } from "drizzle-orm";
-import { getMySubmissions } from '@/actions/author-submissions';
 import { Button } from "@/components/ui/button";
 import {
     DashboardRegistry,
     DashboardStatsGrid,
     DashboardRecentSubmissionsCard,
-    DashboardMySubmissionsGrid,
     DashboardActivityOverviewCard,
-    DashboardHealthSectionView,
+    DashboardSystemHealthCard,
+    DashboardActiveUsersCard,
     type Stat,
     type DashboardUser,
-    type DashboardSubmission
+    type DashboardSubmission,
+    type DashboardStaff
 } from '@/features/dashboard/components/DashboardRegistry';
 import {
     DashboardStatsSkeleton,
@@ -122,10 +122,22 @@ async function EditorRecentSubmissionsSection() {
     );
 }
 
-/* Streaming Component: My Submissions */
-async function EditorMySubmissionsSection() {
-    const mySubmissions = await getMySubmissions();
-    return <DashboardMySubmissionsGrid mySubmissions={mySubmissions as DashboardSubmission[]} />;
+/* Streaming Component: Active Users */
+async function EditorActiveUsersSection() {
+    const allStaff = await db.select({
+        id: schema.users.id,
+        email: schema.users.email,
+        role: schema.users.role,
+        fullName: schema.userProfiles.fullName,
+        lastActiveAt: schema.users.lastActiveAt,
+    })
+        .from(schema.users)
+        .leftJoin(schema.userProfiles, eq(schema.users.id, schema.userProfiles.userId))
+        .where(eq(schema.users.isActive, true))
+        .orderBy(desc(schema.users.lastActiveAt))
+        .limit(10);
+
+    return <DashboardActiveUsersCard allStaff={allStaff as DashboardStaff[]} role="editor" />;
 }
 
 /* Streaming Component: Health Metrics */
@@ -141,19 +153,14 @@ async function EditorHealthSection() {
     const healthScore = mean([100 - memUsed, 100 - (Number(dbLatency) / 2), 100 - (Number(storageMB) / 5)]).toFixed(1);
 
     const healthMetrics = [
-        { label: 'Database', value: `${dbLatency}ms`, icon: 'Activity', status: Number(dbLatency) < 100 ? 'Optimal' : 'Checking' },
+        { label: 'Database', value: `${dbLatency}ms`, icon: 'Activity', status: Number(dbLatency) < 250 ? 'Optimal' : 'Checking' },
         { label: 'Storage', value: `${storageMB} MB`, icon: 'HardDrive', status: 'Healthy' },
         { label: 'Uptime', value: `${uptimeHours}h`, icon: 'Shield', status: 'Excellent' },
         { label: 'Load', value: `${memUsed.toFixed(1)}%`, status: memUsed < 80 ? 'Optimal' : 'High', icon: 'Users' },
         { label: 'Health', value: `${healthScore}%`, status: Number(healthScore) > 90 ? 'Excellent' : 'Good', icon: 'Shield' }
     ];
 
-    return (
-        <DashboardHealthSectionView
-            healthMetrics={healthMetrics}
-            role="editor"
-        />
-    );
+    return <DashboardSystemHealthCard healthMetrics={healthMetrics} />;
 }
 
 function EditorDashboardSkeleton() {
@@ -209,9 +216,9 @@ async function EditorDashboardContent() {
                     <EditorRecentSubmissionsSection />
                 </Suspense>
             }
-            mySubmissionsSlot={
+            allStaffSlot={
                 <Suspense fallback={<DashboardSubmissionsSkeleton />}>
-                    <EditorMySubmissionsSection />
+                    <EditorActiveUsersSection />
                 </Suspense>
             }
             healthMetricsSlot={

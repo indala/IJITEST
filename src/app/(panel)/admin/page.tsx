@@ -14,16 +14,15 @@ import {
     reviews
 } from '@/db/schema';
 import { eq, sql, desc, and, count, sum, or } from 'drizzle-orm';
-import { getMySubmissions } from '@/actions/author-submissions';
 import { Button } from "@/components/ui/button";
 import {
     DashboardRegistry,
     DashboardStatsGrid,
     DashboardRecentSubmissionsCard,
     DashboardApplicationsCard,
-    DashboardMySubmissionsGrid,
     DashboardActivityOverviewCard,
-    DashboardHealthSectionView,
+    DashboardSystemHealthCard,
+    DashboardActiveUsersCard,
     type Stat,
     type DashboardUser,
     type DashboardSubmission,
@@ -131,41 +130,35 @@ async function AdminPendingApplicationsSection() {
     return <DashboardApplicationsCard pendingApplications={pendingApps} />;
 }
 
-/* Streaming Component: My Submissions */
-async function AdminMySubmissionsSection() {
-    const mySubmissions = await getMySubmissions();
-    return <DashboardMySubmissionsGrid mySubmissions={mySubmissions as DashboardSubmission[]} />;
-}
-
-/* Streaming Component: Health & Staff Overview */
+/* Streaming Component: System Health */
 async function AdminHealthSection() {
-    const [allStaff, health] = await Promise.all([
-        db.select({
-            id: users.id,
-            email: users.email,
-            role: users.role,
-            fullName: userProfiles.fullName
-        })
-            .from(users)
-            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
-            .orderBy(desc(users.createdAt))
-            .limit(10),
-        getHealthMetrics()
-    ]);
+    const health = await getHealthMetrics();
 
     const healthMetrics = [
-        { label: 'Database', value: `${health.dbLatency || 0}ms`, icon: 'Activity', status: Number(health.dbLatency) < 100 ? 'Optimal' : 'Checking' },
+        { label: 'Database', value: `${health.dbLatency || 0}ms`, icon: 'Activity', status: Number(health.dbLatency) < 250 ? 'Optimal' : 'Checking' },
         { label: 'Storage', value: `${health.storageMB || 0} MB`, icon: 'HardDrive', status: 'Healthy' },
         { label: 'Uptime', value: `${health.uptimeHours || 0}h`, icon: 'Shield', status: 'Excellent' },
     ];
 
-    return (
-        <DashboardHealthSectionView
-            healthMetrics={healthMetrics}
-            allStaff={allStaff as DashboardStaff[]}
-            role="admin"
-        />
-    );
+    return <DashboardSystemHealthCard healthMetrics={healthMetrics} />;
+}
+
+/* Streaming Component: Active Users */
+async function AdminActiveUsersSection() {
+    const allStaff = await db.select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        fullName: userProfiles.fullName,
+        lastActiveAt: users.lastActiveAt,
+    })
+        .from(users)
+        .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
+        .where(eq(users.isActive, true))
+        .orderBy(desc(users.lastActiveAt))
+        .limit(10);
+
+    return <DashboardActiveUsersCard allStaff={allStaff as DashboardStaff[]} role="admin" />;
 }
 
 function AdminDashboardSkeleton() {
@@ -225,9 +218,9 @@ async function AdminDashboardContent() {
                     <AdminPendingApplicationsSection />
                 </Suspense>
             }
-            mySubmissionsSlot={
+            allStaffSlot={
                 <Suspense fallback={<DashboardSubmissionsSkeleton />}>
-                    <AdminMySubmissionsSection />
+                    <AdminActiveUsersSection />
                 </Suspense>
             }
             healthMetricsSlot={

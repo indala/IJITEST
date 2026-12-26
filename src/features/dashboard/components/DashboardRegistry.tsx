@@ -62,7 +62,28 @@ export interface DashboardStaff {
     email: string | null;
     role: string;
     fullName?: string | null;
+    lastActiveAt?: Date | string | null;
 }
+
+const formatLastActive = (dateStr: Date | string | null | undefined) => {
+    if (!dateStr) return "never active";
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return "active now";
+    if (diffMins < 60) return `active ${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `active ${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return "active yesterday";
+    return `active ${diffDays}d ago`;
+};
+
+const isRecentlyActive = (dateStr: Date | string | null | undefined) => {
+    if (!dateStr) return false;
+    return Date.now() - new Date(dateStr).getTime() < 15 * 60 * 1000;
+};
 
 export interface DashboardRegistryProps {
     role: Extract<UserRole, 'admin' | 'editor' | 'author'>;
@@ -301,6 +322,96 @@ export function DashboardActivityOverviewCard({
     );
 }
 
+export function DashboardActiveUsersCard({
+    allStaff = [],
+    role
+}: {
+    allStaff?: DashboardStaff[];
+    role: string;
+}) {
+    return (
+        <Card className="border-border/70 shadow-2xs bg-card overflow-hidden rounded-xl py-0 gap-0">
+            <CardHeader className="p-3 sm:p-3.5 border-b border-border/70 flex flex-row items-center justify-between bg-muted/20">
+                <CardTitle className="panel-section-title flex items-center gap-2 m-0">
+                    <Users className="w-4 h-4 text-primary" /> Active Users
+                </CardTitle>
+                {role === 'admin' && (
+                    <Button size="sm" asChild className="btn-primary panel-btn">
+                        <Link href="/admin/users">Manage</Link>
+                    </Button>
+                )}
+            </CardHeader>
+            <CardContent className="p-0">
+                {allStaff.length === 0 ? (
+                    <div className="p-12 text-center panel-meta text-muted-foreground/60">No active users found.</div>
+                ) : (
+                    <div className="divide-y divide-border/50">
+                        {allStaff.map((staff) => {
+                            const online = isRecentlyActive(staff.lastActiveAt);
+                            return (
+                                <div key={staff.id} className="p-3 px-4 flex items-center justify-between gap-3 hover:bg-muted/30 transition-all">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="relative size-8 rounded-lg bg-primary/5 text-primary flex items-center justify-center panel-label font-bold border border-primary/10 shrink-0">
+                                            {staff.fullName?.charAt(0) || staff.email?.charAt(0) || 'U'}
+                                            {online && (
+                                                <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="panel-body font-medium leading-tight truncate">{staff.fullName || staff.email}</div>
+                                            <span className={cn("panel-meta block truncate", online && "text-emerald-600 font-medium")}>
+                                                {formatLastActive(staff.lastActiveAt)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <Badge variant="outline" className={`panel-meta h-5 border-none px-2 rounded capitalize shrink-0 ${
+                                        staff.role === 'admin' ? 'bg-rose-50 text-rose-600' :
+                                        staff.role === 'editor' ? 'badge-brand' :
+                                        'bg-emerald-50 text-emerald-600'
+                                    }`}>
+                                        {staff.role}
+                                    </Badge>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+export function DashboardSystemHealthCard({
+    healthMetrics,
+}: {
+    healthMetrics: HealthMetric[];
+}) {
+    return (
+        <Card className="border-border/70 shadow-2xs bg-card rounded-xl py-0 gap-0">
+            <CardHeader className="p-3 sm:p-3.5 border-b border-border/70 bg-muted/20">
+                <CardTitle className="panel-section-title m-0">System Health</CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-3.5 space-y-2">
+                {healthMetrics.map((metric) => (
+                    <div key={metric.label} className="p-2.5 sm:p-3 rounded-lg bg-muted/20 border border-border/50 space-y-0.5 hover:bg-muted/30 transition-all">
+                        <div className="flex justify-between items-center panel-label">
+                            <span className="flex items-center gap-1.5">
+                                {(() => {
+                                    const Icon = ICON_MAP[metric.icon] || Box;
+                                    return <Icon className="w-3.5 h-3.5" />;
+                                })()}
+                                {metric.label}
+                            </span>
+                            <span className={metric.status === 'Optimal' || metric.status === 'Healthy' || metric.status === 'Excellent' ? 'text-emerald-600' : 'text-amber-600'}>{metric.status}</span>
+                        </div>
+                        <div className="panel-body font-semibold">{metric.value}</div>
+                    </div>
+                ))}
+            </CardContent>
+        </Card>
+    );
+}
+
 export function DashboardHealthSectionView({
     healthMetrics,
     allStaff = [],
@@ -312,69 +423,10 @@ export function DashboardHealthSectionView({
 }) {
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
-            <Card className="lg:col-span-2 border-border/70 shadow-2xs bg-card overflow-hidden rounded-xl py-0 gap-0">
-                <CardHeader className="p-3 sm:p-3.5 border-b border-border/70 flex flex-row items-center justify-between bg-muted/20">
-                    <CardTitle className="panel-section-title flex items-center gap-2 m-0">
-                        <Users className="w-4 h-4 text-primary" /> Active Users
-                    </CardTitle>
-                    {role === 'admin' && (
-                        <Button size="sm" asChild className="btn-primary h-8">
-                            <Link href="/admin/users">Manage</Link>
-                        </Button>
-                    )}
-                </CardHeader>
-                <CardContent className="p-0">
-                    {allStaff.length === 0 ? (
-                        <div className="p-12 text-center panel-meta text-muted-foreground/60">No users found.</div>
-                    ) : (
-                        <div className="divide-y divide-border/50">
-                            {allStaff.map((staff) => (
-                                <div key={staff.id} className="p-3 px-4 flex items-center justify-between hover:bg-muted/30 transition-all">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <div className="size-8 rounded-lg bg-primary/5 text-primary flex items-center justify-center panel-label font-bold border border-primary/10 shrink-0">
-                                            {staff.fullName?.charAt(0) || staff.email?.charAt(0) || 'U'}
-                                        </div>
-                                        <div className="min-w-0">
-                                            <div className="panel-body font-medium leading-tight truncate">{staff.fullName || staff.email}</div>
-                                            <span className="panel-meta block capitalize">{staff.role}</span>
-                                        </div>
-                                    </div>
-                                    <Badge variant="outline" className={`panel-meta h-5 border-none px-2 rounded capitalize shrink-0 ${
-                                            staff.role === 'admin' ? 'bg-rose-50 text-rose-600' :
-                                            staff.role === 'editor' ? 'badge-brand' :
-                                            'bg-emerald-50 text-emerald-600'
-                                        } `}>
-                                        {staff.role}
-                                    </Badge>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            <Card className="border-border/70 shadow-2xs bg-card rounded-xl">
-                <CardHeader className="p-3.5 sm:p-4 border-b border-border/70 bg-muted/20">
-                    <CardTitle className="panel-section-title m-0">System Health</CardTitle>
-                </CardHeader>
-                <CardContent className="p-3.5 sm:p-4 space-y-2">
-                    {healthMetrics.map((metric) => (
-                        <div key={metric.label} className="p-3 rounded-lg bg-muted/20 border border-border/50 space-y-1 hover:bg-muted/30 transition-all">
-                            <div className="flex justify-between items-center panel-label">
-                                <span className="flex items-center gap-1.5">
-                                    {(() => {
-                                        const Icon = ICON_MAP[metric.icon] || Box;
-                                        return <Icon className="w-3.5 h-3.5" />;
-                                    })()}
-                                    {metric.label}
-                                </span>
-                                <span className={metric.status === 'Optimal' || metric.status === 'Healthy' || metric.status === 'Excellent' ? 'text-emerald-600' : 'text-amber-600'}>{metric.status}</span>
-                            </div>
-                            <div className="panel-body font-semibold">{metric.value}</div>
-                        </div>
-                    ))}
-                </CardContent>
-            </Card>
+            <div className="lg:col-span-2">
+                <DashboardActiveUsersCard allStaff={allStaff} role={role} />
+            </div>
+            <DashboardSystemHealthCard healthMetrics={healthMetrics} />
         </div>
     );
 }
@@ -388,13 +440,12 @@ export function DashboardRegistry({
     statsSlot,
     recentSubmissions,
     recentSubmissionsSlot,
-    mySubmissions,
-    mySubmissionsSlot,
     healthMetrics,
     healthMetricsSlot,
     pendingApplications = [],
     pendingApplicationsSlot,
     allStaff = [],
+    allStaffSlot,
     extraActions,
     recentSubmissionsTitle = "Submissions",
     metricsLabels = { pubRate: "Publication Rate", revRate: "Review Rate" },
@@ -431,8 +482,7 @@ export function DashboardRegistry({
             <Tabs defaultValue="overview" className="space-y-2.5 sm:space-y-4">
                 <TabsList className="bg-muted/50 flex flex-wrap sm:inline-flex justify-start h-auto gap-1 rounded-xl border border-border/70 p-1">
                     <TabsTrigger value="overview" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">Overview</TabsTrigger>
-                    <TabsTrigger value="my-papers" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">My Papers</TabsTrigger>
-                    <TabsTrigger value="infrastructure" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">Health</TabsTrigger>
+                    <TabsTrigger value="users" className="panel-nav-item px-3 sm:px-4 py-1.5 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all">Users</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview" className="space-y-3 sm:space-y-4">
@@ -474,7 +524,7 @@ export function DashboardRegistry({
                             )}
 
                             {role === 'editor' && (
-                                <Card className="border-border/70 shadow-2xs bg-card h-full rounded-xl">
+                                <Card className="border-border/70 shadow-2xs bg-card rounded-xl">
                                     <CardHeader className="p-3.5 sm:p-4 border-b border-border/70 bg-muted/20">
                                         <CardTitle className="panel-section-title flex items-center gap-2 m-0">
                                             <ClipboardList className="w-4 h-4 text-primary" /> Active Tasks
@@ -503,27 +553,19 @@ export function DashboardRegistry({
                                     </CardContent>
                                 </Card>
                             )}
+
+                            {healthMetricsSlot ? healthMetricsSlot : healthMetrics ? (
+                                <DashboardSystemHealthCard healthMetrics={healthMetrics} />
+                            ) : (
+                                <DashboardHealthSkeleton />
+                            )}
                         </div>
                     </div>
                 </TabsContent>
 
-                <TabsContent value="my-papers" className="space-y-3 sm:space-y-4">
-                    {mySubmissionsSlot ? mySubmissionsSlot : mySubmissions ? (
-                        <DashboardMySubmissionsGrid mySubmissions={mySubmissions} />
-                    ) : (
-                        <DashboardSubmissionsSkeleton />
-                    )}
-                </TabsContent>
-
-                <TabsContent value="infrastructure" className="space-y-3 sm:space-y-4">
-                    {healthMetricsSlot ? healthMetricsSlot : healthMetrics ? (
-                        <DashboardHealthSectionView
-                            healthMetrics={healthMetrics}
-                            allStaff={allStaff}
-                            role={role}
-                        />
-                    ) : (
-                        <DashboardHealthSkeleton />
+                <TabsContent value="users" className="space-y-3 sm:space-y-4">
+                    {allStaffSlot ? allStaffSlot : (
+                        <DashboardActiveUsersCard allStaff={allStaff} role={role} />
                     )}
                 </TabsContent>
             </Tabs>
