@@ -10,6 +10,7 @@ import { purgeCacheTags } from "@/lib/cache-invalidation";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { rebrandPublishedPaperWithDoi } from "@/lib/publication-branding";
 import { getPaperById } from "@/actions/archives";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 const LOOKUP_TIMEOUT_MS = 15_000;
 const LOOKUP_BATCH_SIZE = 5;
@@ -23,10 +24,7 @@ interface PendingCrossrefDoi {
 }
 
 export async function GET(request: Request) {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env["CRON_SECRET"];
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isAuthorizedCronRequest(request)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -179,7 +177,13 @@ export async function GET(request: Request) {
         }
 
         if (result.registered > 0 || result.failed > 0) {
-            purgeCacheTags(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, CACHE_TAGS.LATEST_ISSUE);
+            purgeCacheTags(
+                CACHE_TAGS.PUBLICATIONS,
+                CACHE_TAGS.ARCHIVES,
+                CACHE_TAGS.LATEST_ISSUE,
+                CACHE_TAGS.SUBMISSIONS,
+                ...pending.map((p) => CACHE_TAGS.SUBMISSION(p.submissionId)),
+            );
             revalidatePath("/admin/publications");
             revalidatePath("/admin/submissions");
         }

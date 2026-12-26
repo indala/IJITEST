@@ -10,7 +10,7 @@ import { INDEXING_REVISION_DATE } from '@/features/indexing/indexing-data';
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   'use cache';
   cacheLife('days');
-  cacheTag(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, 'announcements');
+  cacheTag(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, CACHE_TAGS.ANNOUNCEMENTS);
   const baseUrl = (process.env['NEXT_PUBLIC_APP_URL'] || 'https://ijitest.org').replace(/\/$/, '');
 
   // Revision dates derived from content modules to avoid stale or fake daily lastmod updates

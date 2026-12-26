@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { chatMessages } from "@/db/schema";
 import { lt } from "drizzle-orm";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 /**
  * Cron endpoint: Prune chat history older than 2 months.
@@ -10,10 +11,7 @@ import { lt } from "drizzle-orm";
  * Security: Protected by CRON_SECRET env var header check.
  */
 export async function GET(request: Request) {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env['CRON_SECRET'];
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isAuthorizedCronRequest(request)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

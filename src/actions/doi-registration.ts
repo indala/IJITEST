@@ -100,7 +100,7 @@ export async function markCrossrefDepositRejected(
 export async function depositToCrossref(
     submissionId: number,
     requestedDoi?: string,
-    forceRedeposit: boolean = true
+    forceRedeposit: boolean = false
 ): Promise<ActionResponse<{
     batchId: string;
     status: Extract<DoiRegistrationStatus, 'pending' | 'registered' | 'failed'>;
@@ -229,16 +229,6 @@ export async function depositToCrossref(
             });
         }
 
-        revalidatePath('/admin/publications');
-        revalidatePath('/admin/submissions');
-        revalidatePath(`/admin/submissions/${submissionId}`);
-        purgeCacheTags(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, CACHE_TAGS.LATEST_ISSUE, CACHE_TAGS.PAPER(paper.paperId));
-        try {
-            await rebrandPublishedPaperWithDoi(submissionId, normalizedDoi);
-        } catch (error) {
-            console.error("Branding PDF with DOI failed:", normalizedDoi, error);
-        }
-
         // Prepare multipart form data
         const formData = new FormData();
         formData.append("operation", "doMDUpload");
@@ -292,6 +282,16 @@ export async function depositToCrossref(
             });
 
             return actionError(`CrossRef rejected deposit (${responseStatus}): ${responseText.slice(0, 200)}`);
+        }
+
+        revalidatePath('/admin/publications');
+        revalidatePath('/admin/submissions');
+        revalidatePath(`/admin/submissions/${submissionId}`);
+        purgeCacheTags(CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.ARCHIVES, CACHE_TAGS.LATEST_ISSUE, CACHE_TAGS.PAPER(paper.paperId));
+        try {
+            await rebrandPublishedPaperWithDoi(submissionId, normalizedDoi);
+        } catch (error) {
+            console.error("Branding PDF with DOI failed:", normalizedDoi, error);
         }
 
         await logSubmissionEvent({
@@ -642,18 +642,16 @@ export async function depositToZenodo(submissionId: number): Promise<ActionRespo
             return actionError("Unauthorized. Authentication required.");
         }
 
+        // Access control: editorial staff only (triggers external Zenodo deposit and PDF re-branding)
+        if (!['admin', 'editor'].includes(session.user.role)) {
+            return actionError("Unauthorized. Admin or Editor access required.");
+        }
+
         const subRows = await db.select().from(submissions).where(eq(submissions.id, submissionId)).limit(1);
         if (!subRows.length || !subRows[0]) {
             return actionError("Submission not found.");
         }
         const submission = subRows[0];
-
-        // Access control: corresponding author or admin/editor
-        const isAuthor = submission.correspondingAuthorId === session.user.id;
-        const isStaff = ['admin', 'editor'].includes(session.user.role);
-        if (!isAuthor && !isStaff) {
-            return actionError("Unauthorized to deposit this manuscript.");
-        }
 
         const pubRows = await db.select().from(publications).where(eq(publications.submissionId, submissionId)).limit(1);
         if (!pubRows.length || !pubRows[0]) {

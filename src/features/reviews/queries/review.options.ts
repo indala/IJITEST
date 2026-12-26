@@ -18,9 +18,10 @@ export const reviewQueryOptions = {
         queryFn: () => unwrapAction<ActiveReview[]>(() => getActiveReviews(reviewerId)),
     }),
 
-    unassignedPapers: () => queryOptions({
+    unassignedPapers: (enabled = true) => queryOptions({
         queryKey: reviewKeys.unassignedPapers(),
         queryFn: () => unwrapAction<UnassignedPaper[]>(getUnassignedAcceptedPapers),
+        enabled,
     }),
 
     metrics: (enabled = true) => queryOptions({

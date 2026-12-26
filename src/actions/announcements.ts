@@ -75,7 +75,7 @@ export async function getAnnouncementById(id: number): Promise<ActionResponse<An
     try {
         const rows = await db.select()
             .from(announcements)
-            .where(eq(announcements.id, id))
+            .where(and(eq(announcements.id, id), eq(announcements.isActive, true), or(isNull(announcements.dateExpire), gt(announcements.dateExpire, sql`NOW()`))))
             .limit(1);
 
         if (!rows.length || !rows[0]) {

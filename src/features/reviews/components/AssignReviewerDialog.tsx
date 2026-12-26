@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, CheckCircle, FileUp, RefreshCw, Loader2, ThumbsUp, ThumbsDown, AlertTriangle, Bookmark } from 'lucide-react';
+import { Plus, RefreshCw, Loader2, ThumbsUp, ThumbsDown, AlertTriangle, Bookmark, ExternalLink, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -17,6 +18,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import type { SafeUserWithProfile, UnassignedPaper, ReviewerPerformanceMetrics } from '@/db/types';
 
 interface AssignReviewerDialogProps {
+    role: 'admin' | 'editor';
     open: boolean;
     onOpenChange: (open: boolean) => void;
     unassigned: UnassignedPaper[];
@@ -46,6 +48,7 @@ const formatLastActive = (dateStr: Date | string | null | undefined) => {
 };
 
 export function AssignReviewerDialog({
+    role,
     open,
     onOpenChange,
     unassigned,
@@ -58,7 +61,6 @@ export function AssignReviewerDialog({
     onAssign,
     isAssigning,
 }: AssignReviewerDialogProps) {
-    const [assignFile, setAssignFile] = useState<File | null>(null);
     const [selectedReviewerId, setSelectedReviewerId] = useState<string>("");
 
     const selectedPaper = unassigned.find(p => p.id.toString() === selectedSubmissionId);
@@ -77,7 +79,6 @@ export function AssignReviewerDialog({
 
     const handleSubmit = (formData: FormData) => {
         onAssign(formData);
-        setAssignFile(null);
         setSelectedReviewerId("");
     };
 
@@ -272,32 +273,21 @@ export function AssignReviewerDialog({
                             </Button>
                         )}
 
-                        <div className={`relative group border-2 border-dashed ${assignFile ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-primary/20 bg-primary/5'} rounded-xl p-6 transition-all hover:bg-primary/5 hover:border-primary/40`}>
-                            <input
-                                title="pdfFile"
-                                name="pdfFile"
-                                type="file"
-                                accept=".pdf"
-                                required={!hasExistingPdf && !!selectedPaper?.isBlinded}
-                                disabled={!selectedPaper?.isBlinded || isAssigning}
-                                onChange={(e) => setAssignFile(e.target.files?.[0] || null)}
-                                className="absolute inset-0 opacity-0 cursor-pointer z-10"
-                            />
-                            <div className="flex items-center justify-center pointer-events-none space-x-3">
-                                {assignFile ? (
-                                    <>
-                                        <CheckCircle className="w-5 h-5 text-emerald-500" />
-                                        <p className="text-label font-semibold text-emerald-600 uppercase tracking-widest truncate max-w-[200px]">{assignFile.name}</p>
-                                    </>
-                                ) : (
-                                    <>
-                                        <FileUp className="w-5 h-5 text-primary/40 group-hover:scale-110 transition-all" />
-                                        <p className="text-label font-semibold text-primary/60 uppercase tracking-widest">
-                                            {hasExistingPdf ? 'Replace blinded reviewer PDF' : 'Select verified anonymized PDF'}
-                                        </p>
-                                    </>
-                                )}
+                        <div className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-2.5 text-body-sm">
+                            <div className="flex items-start gap-2.5 text-foreground">
+                                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-primary" />
+                                <p className="m-0 text-muted-foreground leading-snug">
+                                    Direct PDF uploads are disabled here. Reviewer PDFs and supplementary files must be uploaded and verified in the submission&apos;s Double-blind file verification panel before assigning reviewers.
+                                </p>
                             </div>
+                            {selectedSubmissionId && (
+                                <Button asChild variant="outline" size="sm" className="w-full gap-2">
+                                    <Link href={`/${role}/submissions/${selectedSubmissionId}`}>
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                        Open double-blind file verification
+                                    </Link>
+                                </Button>
+                            )}
                         </div>
                     </div>
                     <DialogFooter className="pt-4">

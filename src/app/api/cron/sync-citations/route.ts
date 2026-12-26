@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { syncPublicationCitations } from "@/lib/citation-sync";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
+import { purgeCacheTags } from "@/lib/cache-invalidation";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 
 export async function GET(request: Request) {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env["CRON_SECRET"];
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isAuthorizedCronRequest(request)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
         const summary = await syncPublicationCitations({ limit: 50 });
 
         if (summary.updated > 0) {
+            purgeCacheTags(CACHE_TAGS.ARCHIVES, CACHE_TAGS.PUBLICATIONS, CACHE_TAGS.LATEST_ISSUE);
             revalidatePath("/archives");
             revalidatePath("/admin/publications");
         }

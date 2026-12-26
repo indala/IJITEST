@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { Badge } from "@/components/ui/badge";
 import { useActiveReviews, useUnassignedPapers, reviewKeys, reviewQueryOptions } from '@/features/reviews';
 import type { ReviewAssignment } from '@/features/reviews';
-import { useUsers } from '@/features/users';
+import { useAssignableReviewers } from '@/features/users';
 import { type UserRole } from "@/db/types";
 import { isUserRole } from "@/lib/auth-role";
 import { decideSubmission, autoSyncBlindedManuscriptToReviewerPdf, requestResubmissionWithComments } from '@/actions/submissions';
@@ -32,10 +32,12 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     const reviewerId = role === 'reviewer' ? sessionUser?.id : undefined;
     const assignIdFromUrl = searchParams.get('assign');
 
+    const isInternalStaff = role === 'admin' || role === 'editor';
+
     const { data: reviews = [], isLoading: loadingReviews, refetch: refetchReviews } = useActiveReviews(reviewerId);
-    const { data: unassigned = [], isLoading: loadingUnassigned } = useUnassignedPapers();
-    const { data: staff = [], isLoading: loadingStaff } = useUsers('reviewer');
-    const { data: reviewerMetrics } = useQuery(reviewQueryOptions.metrics(role !== 'reviewer'));
+    const { data: unassigned = [], isLoading: loadingUnassigned } = useUnassignedPapers(isInternalStaff);
+    const { data: staff = [], isLoading: loadingStaff } = useAssignableReviewers(isInternalStaff);
+    const { data: reviewerMetrics } = useQuery(reviewQueryOptions.metrics(isInternalStaff));
     const sortedStaff = useMemo(() => {
         return [...staff].sort((a, b) => {
             const aTime = a.lastActiveAt ? new Date(a.lastActiveAt).getTime() : 0;
@@ -48,7 +50,7 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
 
     const [isAssigning, startAssign] = useTransition();
 
-    const loading = loadingReviews || loadingUnassigned || loadingStaff;
+    const loading = loadingReviews || (isInternalStaff && (loadingUnassigned || loadingStaff));
 
     const [showAssignModal, setShowAssignModal] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -264,8 +266,6 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
         });
     }, [reviews, searchQuery, statusFilter]);
 
-    const isInternalStaff = role === 'admin' || role === 'editor';
-
     const groupedReviews = useMemo(() => {
         if (!isInternalStaff) return [];
         const groupsMap = new Map<number, GroupedReview>();
@@ -309,6 +309,7 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
                 </div>
                 {isInternalStaff && (
                     <AssignReviewerDialog
+                        role={role === 'editor' ? 'editor' : 'admin'}
                         open={showAssignModal}
                         onOpenChange={setShowAssignModal}
                         unassigned={unassigned}

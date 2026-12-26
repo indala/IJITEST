@@ -3,18 +3,13 @@ import "server-only"
 
 import { razorpay } from "@/lib/razorpay";
 import { db } from "@/lib/db";
-import { payments, submissions, journalSettings, userProfiles, users, submissionVersions, activityLogs } from "@/db/schema";
-import { eq, desc, and, inArray } from "drizzle-orm";
-import { revalidatePath, updateTag } from "next/cache";
-import { CACHE_TAGS } from "@/lib/cache-tags";
-import { invalidateAuthorActionsCount } from "./notifications";
-import { createNotification } from "@/lib/notification-service";
-import { sendEmail, emailTemplates } from "@/lib/mail";
+import { payments, submissions, journalSettings, users, activityLogs } from "@/db/schema";
+import { eq, and, inArray } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { verifyPaymentToken } from "@/lib/payment-token";
-import { sendPaymentReceiptEmail } from "@/lib/payment-receipt";
+import { notifyRazorpayPaymentSettled } from "@/lib/razorpay-settlement";
 import { toRazorpayAmount, validateCapturedRazorpayPayment, verifyRazorpaySignature } from "@/lib/razorpay-validation";
-import { canAccessOwnPayment, canManageFinance, isApcEligibleSubmissionStatus } from "@/lib/payment-policy";
+import { canAccessOwnPayment, canManageFinance, canTransitionPaymentStatus, isApcEligibleSubmissionStatus } from "@/lib/payment-policy";
 
 type CreateOrderResponse =
     | { success: true; order: { id: string; amount: number; currency: string; key: string | undefined } }
@@ -70,6 +65,8 @@ export async function createRazorpayOrder(
             amount: payments.amount,
             currency: payments.currency,
             status: payments.status,
+            provider: payments.provider,
+            transactionId: payments.transactionId,
         })
             .from(payments)
             .where(eq(payments.submissionId, submissionId))
@@ -99,6 +96,27 @@ export async function createRazorpayOrder(
             return { success: false, error: "The configured APC amount is invalid. Please contact the editorial office." };
         }
 
+        const key = process.env["RAZORPAY_KEY_ID"];
+        // Reuse an existing pending Razorpay order matching the exact amount and currency
+        // so repeated clicks or tabs do not create competing order IDs.
+        if (
+            existingPayment?.status === "pending"
+            && existingPayment.provider === "razorpay"
+            && existingPayment.transactionId?.startsWith("order_")
+            && toRazorpayAmount(existingPayment.amount) === amount
+            && existingPayment.currency === currency
+        ) {
+            return {
+                success: true,
+                order: {
+                    id: existingPayment.transactionId,
+                    amount,
+                    currency,
+                    key,
+                },
+            };
+        }
+
         const order = await razorpay.orders.create({
             amount,
             currency,
@@ -109,41 +127,89 @@ export async function createRazorpayOrder(
             },
         });
 
-        if (existingPayment) {
-            const updateResult = await db.update(payments)
-                .set({
-                    transactionId: order.id,
-                    provider: "razorpay",
+        const normalizedAmount = (amount / 100).toFixed(2);
+        const orderToReturn = await db.transaction(async (tx) => {
+            const [lockedPayment] = await tx.select({
+                id: payments.id,
+                amount: payments.amount,
+                currency: payments.currency,
+                status: payments.status,
+                provider: payments.provider,
+                transactionId: payments.transactionId,
+            })
+                .from(payments)
+                .where(eq(payments.submissionId, submissionId))
+                .for("update")
+                .limit(1);
+
+            if (lockedPayment) {
+                if (["paid", "verified", "waived"].includes(lockedPayment.status)) {
+                    return { conflict: true as const };
+                }
+
+                // If a concurrent request already persisted a matching active order,
+                // keep and return that order rather than overwriting it.
+                if (
+                    lockedPayment.status === "pending"
+                    && lockedPayment.provider === "razorpay"
+                    && lockedPayment.transactionId?.startsWith("order_")
+                    && toRazorpayAmount(lockedPayment.amount) === amount
+                    && lockedPayment.currency === currency
+                ) {
+                    return {
+                        conflict: false as const,
+                        orderId: lockedPayment.transactionId,
+                        amount,
+                        currency,
+                    };
+                }
+
+                const updateResult = await tx.update(payments)
+                    .set({
+                        transactionId: order.id,
+                        provider: "razorpay",
+                        currency,
+                        amount: normalizedAmount,
+                        status: "pending",
+                        paidAt: null,
+                    })
+                    .where(and(
+                        eq(payments.id, lockedPayment.id),
+                        inArray(payments.status, ["pending", "failed"]),
+                    ));
+                if (updateResult[0].affectedRows === 0) {
+                    return { conflict: true as const };
+                }
+            } else {
+                await tx.insert(payments).values({
+                    submissionId,
+                    amount: normalizedAmount,
                     currency,
-                    amount: (amount / 100).toFixed(2),
                     status: "pending",
-                    paidAt: null,
-                })
-                .where(and(
-                    eq(payments.id, existingPayment.id),
-                    inArray(payments.status, ["pending", "failed"]),
-                ));
-            if (updateResult[0].affectedRows === 0) {
-                return { success: false, error: "Payment status changed while creating checkout. Refresh and check the current payment status." };
+                    provider: "razorpay",
+                    transactionId: order.id,
+                });
             }
-        } else {
-            await db.insert(payments).values({
-                submissionId,
-                amount: (amount / 100).toFixed(2),
-                currency,
-                status: "pending",
-                provider: "razorpay",
-                transactionId: order.id,
-            });
+
+            return {
+                conflict: false as const,
+                orderId: order.id,
+                amount: order.amount as number,
+                currency: order.currency,
+            };
+        });
+
+        if (orderToReturn.conflict) {
+            return { success: false, error: "Payment status changed while creating checkout. Refresh and check the current payment status." };
         }
 
         return {
             success: true,
             order: {
-                id: order.id,
-                amount: order.amount as number,
-                currency: order.currency,
-                key: process.env["RAZORPAY_KEY_ID"],
+                id: orderToReturn.orderId,
+                amount: orderToReturn.amount,
+                currency: orderToReturn.currency,
+                key,
             },
         };
     } catch (error) {
@@ -193,14 +259,14 @@ export async function verifyRazorpayPayment(data: {
             return { success: false, error: "Payment record mismatch. Verification failed." };
         }
 
-        const isPendingOrder = localPayment.status === "pending" &&
+        const isRetryableOrder = canTransitionPaymentStatus(localPayment.status, "paid") &&
             localPayment.transactionId === razorpayOrderId &&
             (!localPayment.provider || localPayment.provider === "razorpay");
         const isAlreadyCaptured = localPayment.status === "paid" &&
             localPayment.provider === "razorpay" &&
             localPayment.transactionId === razorpayPaymentId;
 
-        if (!isPendingOrder && !isAlreadyCaptured) {
+        if (!isRetryableOrder && !isAlreadyCaptured) {
             return { success: false, error: "Payment record mismatch or payment is no longer pending." };
         }
 
@@ -245,7 +311,7 @@ export async function verifyRazorpayPayment(data: {
             }
 
             if (
-                lockedPayment.status !== "pending" ||
+                !canTransitionPaymentStatus(lockedPayment.status, "paid") ||
                 lockedPayment.transactionId !== razorpayOrderId ||
                 (lockedPayment.provider && lockedPayment.provider !== "razorpay") ||
                 toRazorpayAmount(lockedPayment.amount) !== providerPayment.amount ||
@@ -255,7 +321,7 @@ export async function verifyRazorpayPayment(data: {
             }
 
             const invoiceNum = "INV-" + new Date().getFullYear() + "-" + submissionId.toString().padStart(5, "0");
-            await tx.update(payments)
+            const updateResult = await tx.update(payments)
                 .set({
                     status: "paid",
                     provider: "razorpay",
@@ -265,9 +331,13 @@ export async function verifyRazorpayPayment(data: {
                 })
                 .where(and(
                     eq(payments.id, lockedPayment.id),
-                    eq(payments.status, "pending"),
+                    inArray(payments.status, ["pending", "failed"]),
                     eq(payments.transactionId, razorpayOrderId),
                 ));
+
+            if (updateResult[0].affectedRows === 0) {
+                throw new Error("Payment state changed during provider verification.");
+            }
 
             await tx.insert(activityLogs).values({
                 entityType: "payment",
@@ -278,6 +348,7 @@ export async function verifyRazorpayPayment(data: {
                     provider: "razorpay",
                     orderId: razorpayOrderId,
                     paymentId: razorpayPaymentId,
+                    previousStatus: lockedPayment.status,
                     amount: providerPayment.amount,
                     currency: providerPayment.currency,
                 }),
@@ -297,84 +368,11 @@ export async function verifyRazorpayPayment(data: {
         });
 
         if (!paymentChanged) return { success: true };
-        if (authorId) await invalidateAuthorActionsCount(authorId);
-
-        try {
-            const subData = await db.select({
-                authorName: userProfiles.fullName,
-                authorEmail: users.email,
-                title: submissionVersions.title,
-                paperId: submissions.paperId,
-            })
-                .from(submissions)
-                .innerJoin(users, eq(submissions.correspondingAuthorId, users.id))
-                .innerJoin(userProfiles, eq(users.id, userProfiles.userId))
-                .innerJoin(submissionVersions, eq(submissions.id, submissionVersions.submissionId))
-                .where(eq(submissions.id, submissionId))
-                .orderBy(desc(submissionVersions.versionNumber))
-                .limit(1);
-
-            const sub = subData[0];
-            if (sub) {
-                if (authorId) {
-                    await createNotification({
-                        userId: authorId,
-                        createdByUserId: authorId,
-                        type: "payment_verified",
-                        priority: "high",
-                        message: "Payment successful and verified for manuscript " + sub.paperId + ". Your payment is recorded; archive authorization remains a separate editorial step.",
-                        actionLink: "/author/submissions/" + submissionId,
-                        metadata: { submissionId, paperId: sub.paperId },
-                    });
-                }
-
-                const template = await emailTemplates.paymentVerified(sub.authorName, sub.title, sub.paperId);
-                sendEmail({ to: sub.authorEmail, subject: template.subject, html: template.html })
-                    .catch((error) => console.error("Payment confirmation email failed:", error));
-
-                const [payRow] = await db.select({
-                    id: payments.id,
-                    amount: payments.amount,
-                    currency: payments.currency,
-                }).from(payments).where(eq(payments.submissionId, submissionId)).limit(1);
-
-                if (payRow?.id) {
-                    sendPaymentReceiptEmail(payRow.id).catch((error) =>
-                        console.error("Automatic Razorpay invoice receipt email failed:", error)
-                    );
-                }
-
-                const staff = await db.select({ email: users.email })
-                    .from(users)
-                    .where(eq(users.role, "admin"));
-                const alertTemplate = await emailTemplates.paymentReceivedAlert(
-                    sub.title || "Untitled",
-                    sub.paperId || "",
-                    sub.authorName || "Author",
-                    payRow?.amount || "0.00",
-                    payRow?.currency || "INR",
-                    razorpayPaymentId,
-                    submissionId,
-                );
-                await Promise.allSettled(staff.map((staffMember) => sendEmail({
-                    to: staffMember.email,
-                    subject: alertTemplate.subject,
-                    html: alertTemplate.html,
-                })));
-            }
-        } catch (notificationError) {
-            console.error("Failed to send payment verification email:", notificationError);
-        }
-
-        updateTag(CACHE_TAGS.SUBMISSION(submissionId));
-        updateTag(CACHE_TAGS.SUBMISSIONS);
-        revalidatePath("/track");
-        revalidatePath("/admin");
-        revalidatePath("/admin/payments");
-        revalidatePath("/admin/submissions");
-        revalidatePath("/admin/submissions/" + submissionId);
-        revalidatePath("/reviewer");
-        revalidatePath("/editor");
+        await notifyRazorpayPaymentSettled({
+            submissionId,
+            razorpayPaymentId,
+            authorId,
+        });
 
         return { success: true };
     } catch (error) {

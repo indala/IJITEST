@@ -26,6 +26,22 @@ export function verifyRazorpaySignature(
     return received.length === expected.length && crypto.timingSafeEqual(received, expected);
 }
 
+export function verifyRazorpayWebhookSignature(
+    rawBody: string,
+    signature: string,
+    secret: string,
+): boolean {
+    if (!rawBody || !/^[a-f0-9]{64}$/i.test(signature) || !secret) return false;
+
+    const expected = crypto
+        .createHmac("sha256", secret)
+        .update(rawBody)
+        .digest();
+    const received = Buffer.from(signature, "hex");
+
+    return received.length === expected.length && crypto.timingSafeEqual(received, expected);
+}
+
 export interface RazorpayPaymentDetails {
     id?: string;
     order_id?: string;

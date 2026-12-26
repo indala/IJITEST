@@ -7,6 +7,6 @@ export function useActiveReviews(reviewerId?: string) {
     return useQuery(reviewQueryOptions.active(reviewerId));
 }
 
-export function useUnassignedPapers() {
-    return useQuery(reviewQueryOptions.unassignedPapers());
+export function useUnassignedPapers(enabled = true) {
+    return useQuery(reviewQueryOptions.unassignedPapers(enabled));
 }
