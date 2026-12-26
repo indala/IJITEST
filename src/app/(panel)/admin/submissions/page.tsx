@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import SubmissionRegistry from '@/features/submissions/components/SubmissionRegistry';
 import { getAllSubmissions } from '@/actions/submissions';
 import { connection } from 'next/server';
@@ -6,11 +7,7 @@ export const metadata = {
     title: "Submissions Registry",
 };
 
-export default async function AdminSubmissions({
-    searchParams: _searchParams
-}: {
-    searchParams: Promise<{ status?: string, q?: string }>
-}) {
+async function AdminSubmissionsContent() {
     await connection();
     const res = await getAllSubmissions();
 
@@ -19,7 +16,7 @@ export default async function AdminSubmissions({
     }
 
     const allSubmissions = res.data || [];
-    
+
     const statsResult = {
         total: allSubmissions.length,
         submitted: allSubmissions.filter(s => s.status === 'submitted').length,
@@ -29,10 +26,22 @@ export default async function AdminSubmissions({
     };
 
     return (
-        <SubmissionRegistry 
-            role="admin" 
-            submissions={allSubmissions} 
-            stats={statsResult} 
+        <SubmissionRegistry
+            role="admin"
+            submissions={allSubmissions}
+            stats={statsResult}
         />
+    );
+}
+
+export default function AdminSubmissions({
+    searchParams: _searchParams
+}: {
+    searchParams: Promise<{ status?: string, q?: string }>
+}) {
+    return (
+        <Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground animate-pulse">Loading submissions...</div>}>
+            <AdminSubmissionsContent />
+        </Suspense>
     );
 }

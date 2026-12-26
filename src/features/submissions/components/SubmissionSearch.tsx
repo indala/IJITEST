@@ -1,10 +1,14 @@
 'use client';
 
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useTransition, useState, useCallback } from 'react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupButton,
+    InputGroupInput,
+} from '@/components/ui/input-group';
 
 interface SubmissionSearchProps {
     placeholder?: string;
@@ -21,10 +25,10 @@ export default function SubmissionSearch({
     const [isPending, startTransition] = useTransition();
     const [query, setQuery] = useState(searchParams.get('q') || '');
 
-    const handleSearch = useCallback(() => {
+    const syncUrlQuery = useCallback((value: string) => {
         const params = new URLSearchParams(searchParams.toString());
-        if (query) {
-            params.set('q', query);
+        if (value) {
+            params.set('q', value);
         } else {
             params.delete('q');
         }
@@ -32,7 +36,7 @@ export default function SubmissionSearch({
         startTransition(() => {
             router.push(`${pathname}?${params.toString()}`, { scroll: false });
         });
-    }, [pathname, searchParams, query, router]);
+    }, [pathname, searchParams, router]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
@@ -44,30 +48,45 @@ export default function SubmissionSearch({
 
     const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
-            handleSearch();
+            syncUrlQuery(query);
         }
-    }, [handleSearch]);
+    }, [query, syncUrlQuery]);
+
+    const handleClear = useCallback(() => {
+        setQuery('');
+        if (onLocalFilter) {
+            onLocalFilter('');
+        }
+        if (searchParams.get('q')) {
+            syncUrlQuery('');
+        }
+    }, [onLocalFilter, searchParams, syncUrlQuery]);
 
     return (
-        <div className="flex flex-col sm:flex-row gap-4 w-full">
-            <div className="relative flex-1 group">
-                <Search className={`absolute left-6 top-1/2 -translate-y-1/2 w-5 h-5 transition-colors ${isPending ? 'text-primary animate-pulse' : 'text-muted-foreground group-focus-within:text-primary'}`} />
-                <Input
-                    value={query}
-                    onChange={handleChange}
-                    onKeyDown={handleKeyDown}
-                    className="h-14 pl-16 pr-6 bg-card border-border/50 rounded-xl text-base font-medium focus:ring-4 focus:ring-primary/10 transition-all w-full"
-                    placeholder={placeholder}
-                    aria-label="Search submissions"
-                />
-            </div>
-            <Button
-                onClick={handleSearch}
-                disabled={isPending}
-                className="h-14 px-10 bg-primary text-white font-bold text-xs uppercase tracking-widest rounded-xl shadow-xl shadow-primary/10 hover:scale-[1.02] transition-all cursor-pointer whitespace-nowrap"
-            >
-                {isPending ? 'Processing...' : 'Search Registry'}
-            </Button>
-        </div>
+        <InputGroup className="h-9 w-full bg-card border-border/70">
+            <InputGroupAddon align="inline-start">
+                <Search className={isPending ? 'size-4 text-primary animate-pulse' : 'size-4 text-muted-foreground'} />
+            </InputGroupAddon>
+            <InputGroupInput
+                type="search"
+                value={query}
+                onChange={handleChange}
+                onKeyDown={handleKeyDown}
+                placeholder={placeholder}
+                aria-label="Search submissions"
+                className="[&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+                <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                        size="icon-xs"
+                        onClick={handleClear}
+                        aria-label="Clear search"
+                    >
+                        <X className="size-3.5" />
+                    </InputGroupButton>
+                </InputGroupAddon>
+            )}
+        </InputGroup>
     );
 }
