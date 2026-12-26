@@ -4,6 +4,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
+import { purgeCacheTags } from "@/lib/cache-invalidation";
 import { db } from "@/lib/db";
 import {
     submissionFiles,
@@ -109,9 +111,13 @@ export async function uploadBlindedManuscript(
         await uploadFileToStorage(relativePath, buffer, file.name);
 
         let savedFileId: number;
+        const staleFileUrls: string[] = [];
         try {
             savedFileId = await db.transaction(async (tx) => {
-                const [existing] = await tx.select({ id: submissionFiles.id })
+                const [existing] = await tx.select({
+                    id: submissionFiles.id,
+                    fileUrl: submissionFiles.fileUrl,
+                })
                     .from(submissionFiles)
                     .where(and(
                         eq(submissionFiles.versionId, version.id),
@@ -121,6 +127,9 @@ export async function uploadBlindedManuscript(
 
                 let fileId: number;
                 if (existing) {
+                    if (existing.fileUrl && existing.fileUrl !== fileUrl) {
+                        staleFileUrls.push(existing.fileUrl);
+                    }
                     await tx.update(submissionFiles)
                         .set({
                             fileUrl,
@@ -146,16 +155,28 @@ export async function uploadBlindedManuscript(
                     fileId = inserted.insertId;
                 }
 
-                // Invalidate any existing reviewerPdf check because its source changed
-                const reviewerPdfs = await tx.select({ id: submissionFiles.id })
+                // Remove any stale reviewerPdf rows and checks because their source changed.
+                // This prevents staff from accidentally verifying an old PDF against the new source.
+                const reviewerPdfs = await tx.select({
+                    id: submissionFiles.id,
+                    fileUrl: submissionFiles.fileUrl,
+                })
                     .from(submissionFiles)
                     .where(and(
                         eq(submissionFiles.versionId, version.id),
                         eq(submissionFiles.fileType, "reviewerPdf"),
                     ));
                 if (reviewerPdfs.length > 0) {
+                    const reviewerPdfIds = reviewerPdfs.map((r) => r.id);
                     await tx.delete(submissionFileBlindingChecks)
-                        .where(inArray(submissionFileBlindingChecks.submissionFileId, reviewerPdfs.map((r) => r.id)));
+                        .where(inArray(submissionFileBlindingChecks.submissionFileId, reviewerPdfIds));
+                    await tx.delete(submissionFiles)
+                        .where(inArray(submissionFiles.id, reviewerPdfIds));
+                    for (const pdf of reviewerPdfs) {
+                        if (pdf.fileUrl && pdf.fileUrl !== fileUrl) {
+                            staleFileUrls.push(pdf.fileUrl);
+                        }
+                    }
                 }
 
                 return fileId;
@@ -163,6 +184,11 @@ export async function uploadBlindedManuscript(
         } catch (dbErr) {
             try { await safeDeleteFile(relativePath); } catch { }
             throw dbErr;
+        }
+
+        // Best-effort cleanup of replaced/stale files after commit
+        for (const staleUrl of new Set(staleFileUrls)) {
+            safeDeleteFile(staleUrl).catch(() => { });
         }
 
         await logSubmissionEvent({
@@ -177,6 +203,7 @@ export async function uploadBlindedManuscript(
             },
         });
 
+        purgeCacheTags(CACHE_TAGS.SUBMISSION(submissionId), CACHE_TAGS.SUBMISSIONS);
         revalidatePath(`/admin/submissions/${submissionId}`);
         revalidatePath(`/editor/submissions/${submissionId}`);
         revalidatePath("/admin/reviews");
@@ -371,6 +398,7 @@ export async function verifySubmissionFileBlinding(
             },
         });
 
+        purgeCacheTags(CACHE_TAGS.SUBMISSION(file.submissionId), CACHE_TAGS.SUBMISSIONS);
         revalidatePath(`/admin/submissions/${file.submissionId}`);
         revalidatePath(`/editor/submissions/${file.submissionId}`);
         revalidatePath("/admin/reviews");
@@ -435,6 +463,7 @@ export async function retryPendingRevisionInvitations(
             return { success: false, error: result.error || "Unable to retry pending revision invitations." };
         }
 
+        purgeCacheTags(CACHE_TAGS.SUBMISSION(submissionId), CACHE_TAGS.SUBMISSIONS);
         revalidatePath("/reviewer/reviews");
         return {
             success: true,

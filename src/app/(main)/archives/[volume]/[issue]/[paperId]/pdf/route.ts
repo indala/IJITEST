@@ -36,25 +36,27 @@ export async function GET(
     }
 
     const relativePath = paper.pdfUrl
+        .split(/[?#]/, 1)[0]!
         .replace(/^https?:\/\/[^/]+/, '')
         .replace(/^\/?api\/files\//, '')
         .replace(/^\/?uploads\//, '')
         .replace(/^\/+/, '');
 
-    if (!relativePath || relativePath.split('/').some((seg) => seg === '..' || seg === '.' || seg === '')) {
+    if (!relativePath || relativePath.includes('\\') || relativePath.includes('\0') || relativePath.split('/').some((seg) => seg === '..' || seg === '.' || seg === '' || seg.includes('..'))) {
         return new NextResponse('Forbidden', { status: 403 });
     }
 
     const safeFilename = `${paper.paperId.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
 
     try {
-        const { serviceUrl, headers } = getStorageServiceRequestConfig();
+        const { serviceUrl, headers, timeoutMs } = getStorageServiceRequestConfig();
         const downloadUrl = new URL('storage/download', `${serviceUrl}/`);
         downloadUrl.searchParams.set('path', relativePath);
 
         const storageRes = await fetch(downloadUrl.toString(), {
             headers,
             cache: 'no-store',
+            signal: AbortSignal.timeout(timeoutMs),
         });
 
         if (storageRes.ok && storageRes.body) {

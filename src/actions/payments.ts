@@ -22,7 +22,8 @@ import {
     normalizePaperId,
     normalizeTrackingEmail,
 } from "@/lib/tracking-verification";
-import { canAccessOwnPayment, canManageFinance, canManuallySettlePayment, canTransitionPaymentStatus, isApcEligibleSubmissionStatus, isPaymentPortalEligibleSubmissionStatus } from "@/lib/payment-policy";
+import { canAccessOwnPayment, canManageFinance, canManuallySettlePayment, canTransitionPaymentStatus, isAllowedPaymentCurrency, isApcEligibleSubmissionStatus, isPaymentPortalEligibleSubmissionStatus } from "@/lib/payment-policy";
+import { toRazorpayAmount } from "@/lib/razorpay-validation";
 import { sendPaymentReceiptEmail } from "@/lib/payment-receipt";
 import {
     listAcceptedUnpaidPapers,
@@ -184,6 +185,15 @@ export async function initializePayment(submissionId: number, amount: number, cu
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
+        const minorUnits = Number.isFinite(amount) ? toRazorpayAmount(amount) : null;
+        if (minorUnits === null) {
+            return { success: false, error: "Payment amount must be a positive number with at most two decimal places." };
+        }
+        const normalizedCurrency = currency.trim().toUpperCase();
+        if (!isAllowedPaymentCurrency(normalizedCurrency)) {
+            return { success: false, error: "Currency must be INR or USD." };
+        }
+        const normalizedAmount = (minorUnits / 100).toFixed(2);
 
         const invoiceSetup = await db.transaction(async (tx) => {
             const [submission] = await tx.select({ status: submissions.status })
@@ -209,16 +219,16 @@ export async function initializePayment(submissionId: number, amount: number, cu
             if (existing) {
                 await tx.update(payments)
                     .set({
-                        amount: amount.toString(),
-                        currency,
+                        amount: normalizedAmount,
+                        currency: normalizedCurrency,
                         status: 'pending'
                     })
                     .where(eq(payments.id, existing.id));
             } else {
                 await tx.insert(payments).values({
                     submissionId,
-                    amount: amount.toString(),
-                    currency,
+                    amount: normalizedAmount,
+                    currency: normalizedCurrency,
                     status: 'pending'
                 });
             }
@@ -716,6 +726,13 @@ export async function verifyPaymentAccess(
             .where(eq(payments.submissionId, sub.id))
             .limit(1);
 
+        if (!paymentRecord) {
+            return {
+                success: false,
+                error: "APC payment has not been configured for this manuscript yet. Please contact the editorial office.",
+            };
+        }
+
         const token = generatePaymentToken(sub.paperId, sub.authorEmail);
         await registerPaymentToken(sub.paperId, sub.authorEmail, token);
         return {
@@ -725,9 +742,9 @@ export async function verifyPaymentAccess(
                 token,
                 title: sub.title,
                 authorName: sub.authorName || "Author",
-                amount: paymentRecord?.amount?.toString() || "2500",
-                currency: paymentRecord?.currency || "INR",
-                status: paymentRecord?.status || "pending",
+                amount: paymentRecord.amount.toString(),
+                currency: paymentRecord.currency,
+                status: paymentRecord.status,
             },
         };
     } catch (error) {

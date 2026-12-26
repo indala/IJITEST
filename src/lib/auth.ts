@@ -20,6 +20,9 @@ if (!authSecret) {
     throw new Error("Missing BETTER_AUTH_SECRET (or NEXTAUTH_SECRET/JWT_SECRET). Refusing to start with an insecure auth secret.");
 }
 if (authSecret.length < 32 || authSecret === "super_secret_key") {
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("BETTER_AUTH_SECRET is weak or too short (< 32 chars). Refusing to start in production.");
+    }
     console.warn("[Auth] WARNING: Better Auth secret is weak or too short. Generate a strong secret with: openssl rand -base64 32");
 }
 
@@ -56,7 +59,7 @@ export const auth = betterAuth({
     emailAndPassword: {
         enabled: true,
         disableSignUp: true,
-        minPasswordLength: 1,
+        minPasswordLength: 10,
         password: {
             hash: (password) => hash(password, 10),
             verify: ({ hash: passwordHash, password }) => compare(password, passwordHash),

@@ -168,8 +168,13 @@ export async function submitPaper(formData: FormData): Promise<ActionResponse<{ 
         if (manuscriptFile.size > MAX_MANUSCRIPT_SIZE) {
             return { success: false, error: "Manuscript file exceeds the 20MB size limit." };
         }
-        if (blindedFile && blindedFile.size > 0 && blindedFile.size > MAX_DOCUMENT_SIZE) {
-            return { success: false, error: "Blinded manuscript file exceeds the 10MB size limit." };
+        if (blindedFile && blindedFile.size > 0) {
+            if (!isDocx(blindedFile)) {
+                return { success: false, error: "Strict Policy: Only .docx files are accepted for the Blinded Manuscript." };
+            }
+            if (blindedFile.size > MAX_DOCUMENT_SIZE) {
+                return { success: false, error: "Blinded manuscript file exceeds the 10MB size limit." };
+            }
         }
 
         const manuscriptSha256 = await sha256File(manuscriptFile);

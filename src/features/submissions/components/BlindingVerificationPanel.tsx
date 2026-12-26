@@ -63,20 +63,12 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
         }
         const resultFiles = result.data ?? [];
         setFiles(resultFiles);
-        setChecklists((previous) => {
-            const next = { ...previous };
-            for (const file of resultFiles) {
-                next[file.fileId] = file.checklist || next[file.fileId] || emptyChecklist();
-            }
-            return next;
-        });
-        setNotes((previous) => {
-            const next = { ...previous };
-            for (const file of resultFiles) {
-                if (file.notes && next[file.fileId] === undefined) next[file.fileId] = file.notes;
-            }
-            return next;
-        });
+        setChecklists(
+            Object.fromEntries(resultFiles.map((file) => [file.fileId, file.checklist ?? emptyChecklist()]))
+        );
+        setNotes(
+            Object.fromEntries(resultFiles.map((file) => [file.fileId, file.notes ?? ""]))
+        );
     }, [submissionId]);
 
     useEffect(() => {
@@ -267,12 +259,16 @@ export function BlindingVerificationPanel({ submissionId }: { submissionId: numb
                     })
                 )}
 
-                {!reviewerPdfExists && blindedExists && (
+                {blindedExists && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed border-primary/30 p-3.5">
-                        <div className="text-xs text-muted-foreground">Generate a separate reviewer PDF from the blinded source. The generated PDF must then be verified as a separate file.</div>
+                        <div className="text-xs text-muted-foreground">
+                            {reviewerPdfExists
+                                ? "Regenerate the reviewer PDF from the current blinded source if the source file changed. Regenerating requires re-verification."
+                                : "Generate a separate reviewer PDF from the blinded source. The generated PDF must then be verified as a separate file."}
+                        </div>
                         <Button type="button" size="sm" variant="outline" disabled={isGeneratingPdf} onClick={() => void handleGenerateReviewerPdf()}>
                             {isGeneratingPdf ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5 mr-1.5" />}
-                            Generate reviewer PDF
+                            {reviewerPdfExists ? "Regenerate reviewer PDF" : "Generate reviewer PDF"}
                         </Button>
                     </div>
                 )}

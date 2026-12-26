@@ -432,7 +432,13 @@ export async function getIssuePapersByIssueId(issueId: number): Promise<ActionRe
     cacheTag(CACHE_TAGS.ARCHIVES, CACHE_TAGS.PUBLICATIONS)
 
     try {
-        const issueRows = await db.select().from(volumesIssues).where(eq(volumesIssues.id, issueId)).limit(1);
+        const issueRows = await db.select()
+            .from(volumesIssues)
+            .where(and(
+                eq(volumesIssues.id, issueId),
+                eq(volumesIssues.status, 'published'),
+            ))
+            .limit(1);
         const issue = issueRows[0];
         if (!issue) return actionError("Issue not found");
 

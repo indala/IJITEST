@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processReviewReminders } from "@/lib/review-reminders";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 /**
  * Cron endpoint: Trigger peer review deadline reminders and escalations.
@@ -9,10 +10,7 @@ import { processReviewReminders } from "@/lib/review-reminders";
  * Trigger: GET /api/cron/review-reminders
  */
 export async function GET(request: Request) {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env['CRON_SECRET'];
-
-    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+    if (!isAuthorizedCronRequest(request)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
