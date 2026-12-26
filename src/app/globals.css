@@ -233,6 +233,46 @@
   }
 
   /* Standardized Panel & Card Utilities */
+  .panel-brand {
+    @apply font-serif font-bold leading-none tracking-tight text-primary whitespace-nowrap;
+    @apply text-[16px] sm:text-[17px] md:text-[18px] lg:text-[18px] xl:text-[20px] 2xl:text-[24px];
+  }
+
+  .panel-nav-item {
+    @apply font-sans font-medium leading-snug tracking-normal;
+    @apply text-[13px] sm:text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[16px];
+  }
+
+  .panel-header-title {
+    @apply font-sans font-semibold leading-tight tracking-tight text-primary;
+    @apply text-[16px] sm:text-[17px] md:text-[18px] lg:text-[18px] xl:text-[20px] 2xl:text-[22px];
+  }
+
+  .panel-section-title {
+    @apply font-sans font-semibold leading-snug tracking-tight text-foreground;
+    @apply text-[15px] sm:text-[16px] md:text-[16px] lg:text-[17px] xl:text-[18px] 2xl:text-[20px];
+  }
+
+  .panel-body {
+    @apply font-sans font-normal leading-normal text-foreground;
+    @apply text-[13px] sm:text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[16px];
+  }
+
+  .panel-meta {
+    @apply font-sans font-normal leading-normal text-muted-foreground;
+    @apply text-[11px] sm:text-[12px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[14px];
+  }
+
+  .panel-label {
+    @apply font-sans font-semibold leading-tight tracking-wider text-muted-foreground;
+    @apply text-[11px] sm:text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px];
+  }
+
+  .panel-kpi {
+    @apply font-sans font-bold leading-none tracking-tight tabular-nums text-foreground;
+    @apply text-[20px] sm:text-[22px] md:text-[24px] lg:text-[26px] xl:text-[28px] 2xl:text-[32px];
+  }
+
   .panel-title {
     @apply font-sans font-bold tracking-tight text-primary text-[18px] sm:text-[22px] md:text-[26px] xl:text-[30px] 2xl:text-[32px];
   }
@@ -256,6 +296,12 @@
 
   .panel-dialog-body {
     @apply min-h-0 overflow-y-auto overscroll-contain;
+  }
+
+  .panel-btn {
+    @apply font-sans font-semibold leading-none tracking-normal whitespace-nowrap shrink-0 inline-flex items-center justify-center rounded-lg gap-1.5 sm:gap-2 transition-all;
+    @apply h-8 px-3 text-[12px] sm:h-9 sm:px-3.5 sm:text-[13px] md:h-9 md:px-4 md:text-[13px] lg:h-9 lg:px-4 lg:text-[14px] xl:h-9 xl:px-4 xl:text-[14px] 2xl:h-10 2xl:px-5 2xl:text-[15px];
+    @apply [&_svg]:size-3.5 sm:[&_svg]:size-4;
   }
 
   .card-title-brand {

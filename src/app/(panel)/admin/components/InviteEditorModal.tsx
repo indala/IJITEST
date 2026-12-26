@@ -50,47 +50,47 @@ export default function InviteEditorModal() {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 rounded-lg font-black uppercase tracking-wider border-primary/20 text-primary hover:bg-primary hover:text-white transition-all cursor-pointer">
+                <Button size="sm" variant="outline" className="h-8 rounded-lg font-semibold border-primary/20 text-primary hover:bg-primary hover:text-white transition-all cursor-pointer">
                     Invite Editor
                 </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-md bg-white rounded-xl border-border/40 shadow-2xl p-0 overflow-hidden">
-                <div className="bg-primary/5 p-8 border-b border-border/20">
-                    <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                            <UserPlus className="w-6 h-6" />
+            <DialogContent className="sm:max-w-md bg-card rounded-xl border-border/60 shadow-xl p-0 overflow-hidden">
+                <div className="bg-primary/5 p-5 border-b border-border/40">
+                    <div className="flex items-center gap-3">
+                        <div className="size-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                            <UserPlus className="w-5 h-5" />
                         </div>
                         <div>
-                            <DialogHeader>
-                                <DialogTitle className="font-black text-foreground tracking-wider">Expand Infrastructure</DialogTitle>
-                                <DialogDescription className="text-label font-bold text-muted-foreground uppercase tracking-widest leading-relaxed">
-                                    Adding high-priority personnel to the editorial board.
+                            <DialogHeader className="text-left space-y-0.5">
+                                <DialogTitle className="panel-section-title m-0">Invite Editor</DialogTitle>
+                                <DialogDescription className="panel-meta m-0">
+                                    Add a new member to the editorial board.
                                 </DialogDescription>
                             </DialogHeader>
                         </div>
                     </div>
                 </div>
 
-                <form action={formAction} className="p-8 space-y-6">
-                    <div className="space-y-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="fullName" className="form-label-brand font-black uppercase tracking-widest text-muted-foreground ml-1">Candidate Name</Label>
+                <form action={formAction} className="p-5 space-y-4">
+                    <div className="space-y-3">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="fullName" className="panel-label uppercase">Full Name</Label>
                             <div className="relative">
-                                <UserPlus className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
+                                <UserPlus className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
                                 <Input
                                     id="fullName"
                                     name="fullName"
                                     placeholder="Dr. Alexander Thorne"
                                     required
                                     disabled={isPending}
-                                    className="h-12 pl-12 rounded-xl bg-muted/30 border-none focus-visible:ring-primary/20 text-body-sm font-semibold"
+                                    className="h-9 pl-9 rounded-lg"
                                 />
                             </div>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="email" className="form-label-brand font-black uppercase tracking-widest text-muted-foreground ml-1">Secure Email Gateway</Label>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="email" className="panel-label uppercase">Email Address</Label>
                             <div className="relative">
-                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
+                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
                                 <Input
                                     id="email"
                                     name="email"
@@ -98,26 +98,26 @@ export default function InviteEditorModal() {
                                     placeholder="thorne@ijitest.org"
                                     required
                                     disabled={isPending}
-                                    className="h-12 pl-12 rounded-xl bg-muted/30 border-none focus-visible:ring-primary/20 text-body-sm font-semibold"
+                                    className="h-9 pl-9 rounded-lg"
                                 />
                             </div>
                         </div>
                     </div>
 
-                    <div className="pt-4 flex flex-col gap-3">
+                    <div className="pt-2 flex flex-col gap-2">
                         <Button
                             type="submit"
                             disabled={isPending}
-                            className="h-12 w-full bg-primary text-white font-black uppercase tracking-widest rounded-xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                            className="h-9 w-full btn-primary font-semibold rounded-lg shadow-sm cursor-pointer"
                         >
                             {isPending ? (
-                                <>Initiating Protocol <Loader2 className="ml-2 w-4 h-4 animate-spin" /></>
+                                <>Sending Invite <Loader2 className="ml-2 w-4 h-4 animate-spin" /></>
                             ) : (
-                                <>Transmit Invitation <ShieldCheck className="ml-2 w-4 h-4" /></>
+                                <>Send Invitation <ShieldCheck className="ml-2 w-4 h-4" /></>
                             )}
                         </Button>
-                        <p className="text-label font-bold text-center text-muted-foreground uppercase tracking-widest">
-                            Authorized personnel will receive a secure setup link via email.
+                        <p className="panel-meta text-center m-0">
+                            The recipient will receive a setup link via email.
                         </p>
                     </div>
                 </form>

@@ -239,23 +239,23 @@ export default function SubmissionContainer({ submissions, role }: SubmissionCon
     return (
         <div className="flex flex-col">
             {/* Search & Stats Header */}
-            <div className="p-4 sm:p-5 border-b border-border/70 bg-muted/10">
-                <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
-                    <div className="flex-1 max-w-md">
+            <div className="p-3 sm:p-4 border-b border-border/70 bg-muted/10">
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                    <div className="flex-1 max-w-sm">
                         <SubmissionSearch
                             placeholder="Search manuscripts..."
                             onLocalFilter={setFilterQuery}
                         />
                     </div>
-                    <div className="flex items-center gap-3 px-3.5 py-2 bg-card rounded-xl border border-border/70 shrink-0 shadow-2xs self-start sm:self-auto">
+                    <div className="flex items-center gap-2.5 px-3 py-1.5 bg-card rounded-lg border border-border/70 shrink-0 shadow-2xs self-start sm:self-auto">
                         <div className="flex flex-col items-end">
-                            <span className="text-meta">Active Records</span>
-                            <span className="text-body-sm font-bold text-primary">
+                            <span className="text-[11px] font-medium text-muted-foreground leading-none">Active Records</span>
+                            <span className="text-[13px] font-bold text-primary leading-tight">
                                 {filteredSubmissions.length} <span className="text-muted-foreground/50 font-normal">/</span> {submissions.length}
                             </span>
                         </div>
-                        <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                            <FileText className="w-4 h-4" />
+                        <div className="size-7 rounded-md bg-primary/10 flex items-center justify-center text-primary">
+                            <FileText className="size-3.5" />
                         </div>
                     </div>
                 </div>
