@@ -7,6 +7,7 @@ import {
     userProfiles,
     userInvitations,
     authAccounts,
+    authSessions,
     reviewAssignments,
     submissionEditors,
     reviews,
@@ -29,6 +30,7 @@ import { safeDeleteFile, uploadFileToStorage } from "@/lib/fs-utils";
 import crypto from 'crypto';
 import { emailTemplates, sendEmail, sendEmailWithRetry } from '@/lib/mail';
 import { getServerSession } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { hash } from "bcryptjs";
 
 export async function getEditorialBoard(): Promise<ActionResponse<SafeUserWithProfile[]>> {
@@ -74,6 +76,47 @@ export async function getEditorialBoard(): Promise<ActionResponse<SafeUserWithPr
     } catch (error) {
         console.error("Get Editorial Board Error:", error);
         return serverError(error, "fetch editorial board");
+    }
+}
+
+export async function getAssignableReviewers(): Promise<ActionResponse<SafeUserWithProfile[]>> {
+    try {
+        const session = await getServerSession();
+        if (!session?.user || !['admin', 'editor'].includes(session.user.role)) {
+            return { success: false, error: "Unauthorized" };
+        }
+
+        const rows = await db.select({
+            user: {
+                id: users.id,
+                email: users.email,
+                name: users.name,
+                image: users.image,
+                role: users.role,
+                isActive: users.isActive,
+                isEmailVerified: users.isEmailVerified,
+                emailVerifiedAt: users.emailVerifiedAt,
+                hasSeenPromotion: users.hasSeenPromotion,
+                createdAt: users.createdAt,
+                updatedAt: users.updatedAt,
+                deletedAt: users.deletedAt,
+                lastActiveAt: users.lastActiveAt,
+            },
+            profile: userProfiles,
+        })
+            .from(users)
+            .leftJoin(userProfiles, eq(users.id, userProfiles.userId))
+            .where(and(eq(users.role, 'reviewer'), eq(users.isActive, true)))
+            .limit(500);
+
+        const data: SafeUserWithProfile[] = rows.map(r => ({
+            ...r.user,
+            profile: r.profile
+        }));
+        return { success: true, data };
+    } catch (error) {
+        console.error("Get Assignable Reviewers Error:", error);
+        return serverError(error, "fetch assignable reviewers");
     }
 }
 
@@ -213,6 +256,10 @@ export async function setupPassword(formData: FormData): Promise<ActionResponse>
     const token = formData.get('token') as string;
     const password = formData.get('password') as string;
 
+    if (typeof password !== 'string' || password.length < 10) {
+        return actionError("Password must be at least 10 characters long.");
+    }
+
     try {
         const passwordHash = await hash(password, 10);
 
@@ -265,6 +312,9 @@ export async function setupPassword(formData: FormData): Promise<ActionResponse>
                 });
             }
 
+            // Revoke all existing sessions so old credentials/tokens cannot persist after password reset
+            await tx.delete(authSessions).where(eq(authSessions.userId, user.id));
+
             await tx.delete(userInvitations)
                 .where(eq(userInvitations.token, token));
 
@@ -289,7 +339,20 @@ export async function setupPassword(formData: FormData): Promise<ActionResponse>
 
 
 export async function requestPasswordReset(formData: FormData): Promise<ActionResponse> {
-    const email = formData.get('email') as string;
+    const rawEmail = formData.get('email');
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+    if (!email) {
+        return { success: true };
+    }
+
+    const rateCheck = await checkRateLimit({
+        key: `password-reset:${email}`,
+        max: 3,
+        windowMs: 15 * 60 * 1000,
+    });
+    if (!rateCheck.allowed) {
+        return { success: false, error: `Too many reset requests. Please try again in ${rateCheck.retryAfterSeconds} seconds.` };
+    }
 
     try {
         const userResult = await db.select({
@@ -338,11 +401,13 @@ export async function requestPasswordReset(formData: FormData): Promise<ActionRe
         const resetUrl = `${process.env['NEXT_PUBLIC_APP_URL'] || 'http://localhost:3000'}/auth/setup-password?token=${resetToken}&ctx=reset`;
 
         const template = await emailTemplates.passwordReset(user.fullName, resetUrl);
-        sendEmailWithRetry({
+        Promise.resolve(sendEmailWithRetry({
             to: email,
             subject: template.subject,
             html: template.html
-        }, "password reset");
+        }, "password reset")).catch((err) => {
+            console.error("Password reset email dispatch failed:", err);
+        });
 
         return { success: true };
     } catch (error) {
@@ -389,8 +454,8 @@ export async function deleteUser(id: string): Promise<ActionResponse> {
             return { success: false, error: "You cannot delete your own account while logged in." };
         }
 
-        if (!['admin', 'editor'].includes(session.user.role)) {
-            return { success: false, error: "Only admins and editors can remove staff." };
+        if (session.user.role !== 'admin') {
+            return { success: false, error: "Only administrators can delete user accounts." };
         }
 
         const targetUserRows = await db.select({ role: users.role })
@@ -403,10 +468,7 @@ export async function deleteUser(id: string): Promise<ActionResponse> {
             return { success: false, error: "User not found." };
         }
 
-        if (targetUser.role === 'admin' && session.user.role !== 'admin') {
-            return { success: false, error: "Unauthorized: Editors cannot delete Admin accounts." };
-        }
-
+        let photoToDelete: string | null = null;
         await db.transaction(async (tx) => {
             const profile = await tx.select({ photoUrl: userProfiles.photoUrl })
                 .from(userProfiles)
@@ -435,10 +497,14 @@ export async function deleteUser(id: string): Promise<ActionResponse> {
             // 3. Delete user profile + user (cascade handles userProfiles, notifications, activityLogs)
             await tx.delete(users).where(eq(users.id, id));
 
-            if (profile[0]?.photoUrl) {
-                await safeDeleteFile(profile[0].photoUrl);
-            }
+            photoToDelete = profile[0]?.photoUrl ?? null;
         });
+
+        if (photoToDelete) {
+            await safeDeleteFile(photoToDelete).catch((err) => {
+                console.warn("Failed to delete removed user profile photo:", err);
+            });
+        }
 
         await invalidateReviewerAssignmentsCount(id);
         await invalidateAuthorActionsCount(id);
@@ -546,9 +612,23 @@ export async function updateUserProfile(formData: FormData): Promise<ActionRespo
 
 export async function checkUserEmail(email: string): Promise<{ exists: boolean; error?: string }> {
     try {
+        const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        if (!normalized || !normalized.includes('@')) {
+            return { exists: false };
+        }
+
+        const rateCheck = await checkRateLimit({
+            key: `check-email:${normalized}`,
+            max: 10,
+            windowMs: 60 * 1000,
+        });
+        if (!rateCheck.allowed) {
+            return { exists: false, error: "Too many requests. Please wait before trying again." };
+        }
+
         const result = await db.select({ id: users.id })
             .from(users)
-            .where(eq(users.email, email))
+            .where(eq(users.email, normalized))
             .limit(1);
 
         return { exists: result.length > 0 };

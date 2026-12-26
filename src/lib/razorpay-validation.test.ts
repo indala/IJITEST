@@ -5,6 +5,7 @@ import {
     toRazorpayAmount,
     validateCapturedRazorpayPayment,
     verifyRazorpaySignature,
+    verifyRazorpayWebhookSignature,
 } from "./razorpay-validation";
 
 const SECRET = "razorpay-test-secret";
@@ -30,6 +31,17 @@ test("validates Razorpay checkout signatures and rejects malformed or tampered v
     assert.equal(verifyRazorpaySignature("order_other", paymentId, signature, SECRET), false);
     assert.equal(verifyRazorpaySignature(orderId, paymentId, "bad", SECRET), false);
     assert.equal(verifyRazorpaySignature(orderId, paymentId, signature, ""), false);
+});
+
+test("validates Razorpay webhook signatures against raw body and rejects tampering", () => {
+    const rawBody = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: "pay_123" } } } });
+    const signature = crypto.createHmac("sha256", SECRET).update(rawBody).digest("hex");
+
+    assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, SECRET), true);
+    assert.equal(verifyRazorpayWebhookSignature(rawBody + " ", signature, SECRET), false);
+    assert.equal(verifyRazorpayWebhookSignature(rawBody, signature.slice(0, -1) + (signature.endsWith("0") ? "1" : "0"), SECRET), false);
+    assert.equal(verifyRazorpayWebhookSignature(rawBody, "bad", SECRET), false);
+    assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, ""), false);
 });
 
 const expected = { paymentId: "pay_123", orderId: "order_123", amount: "2500.00", currency: "INR" };

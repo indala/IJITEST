@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { submissions, submissionVersions, reviewAssignments } from "@/db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { getMySubmissions } from '@/actions/author-submissions';
 import { canReviewerAccessAssignment } from "@/lib/payment-policy";
@@ -46,7 +46,7 @@ const getReviewerAssignments = cache(async (userId: string) => {
     })
         .from(reviewAssignments)
         .leftJoin(submissions, eq(reviewAssignments.submissionId, submissions.id))
-        .leftJoin(submissionVersions, and(eq(submissions.id, submissionVersions.submissionId), eq(submissionVersions.versionNumber, 1)))
+        .leftJoin(submissionVersions, eq(reviewAssignments.versionId, submissionVersions.id))
         .where(eq(reviewAssignments.reviewerId, userId))
         .orderBy(desc(reviewAssignments.assignedAt))
         .limit(10);

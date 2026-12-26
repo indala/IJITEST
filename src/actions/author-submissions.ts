@@ -358,6 +358,14 @@ export async function resubmitPaper(submissionId: number, formData: FormData): P
         const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
         const isDocx = (f: File) => f.name.toLowerCase().endsWith(".docx") || f.type === docxMime;
         if (!isDocx(manuscriptFile)) return { success: false, error: "Strict Policy: Only .docx files are accepted for the revised manuscript." };
+        if (blindedFile && blindedFile.size > 0) {
+            if (!isDocx(blindedFile)) {
+                return { success: false, error: "Strict Policy: Only .docx files are accepted for the blinded manuscript." };
+            }
+            if (blindedFile.size > MAX_DOCUMENT_SIZE) {
+                return { success: false, error: "Blinded manuscript exceeds the 10MB size limit." };
+            }
+        }
 
         const manuscriptSha256 = await sha256File(manuscriptFile);
         const blindedSha256 = blindedFile && blindedFile.size > 0 ? await sha256File(blindedFile) : null;

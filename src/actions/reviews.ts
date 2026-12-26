@@ -8,6 +8,7 @@ import { invalidateReviewerAssignmentsCount, invalidateSubmittedSubmissionsCount
 import { createNotification } from "@/lib/notification-service";
 import { sendEmail, emailTemplates } from "@/lib/mail";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { purgeCacheTags } from "@/lib/cache-invalidation";
 import { 
     reviewAssignments,
     reviews,
@@ -629,6 +630,7 @@ export async function respondToReviewInvitation(
                 .set({ status: 'expired', respondedAt: now, invitationToken: null, invitationTokenExpiresAt: null })
                 .where(and(eq(reviewAssignments.id, assignment.id), eq(reviewAssignments.status, 'assigned')));
             await invalidateReviewerAssignmentsCount(assignment.reviewerId);
+            purgeCacheTags(CACHE_TAGS.SUBMISSION(assignment.submissionId), CACHE_TAGS.SUBMISSIONS);
             await logSubmissionEvent({
                 submissionId: assignment.submissionId,
                 eventType: 'reviewer_invitation_expired',
@@ -724,6 +726,7 @@ export async function rateReview(
             })
             .where(eq(reviews.assignmentId, assignmentId));
 
+        purgeCacheTags(CACHE_TAGS.SUBMISSION(assignment[0].submissionId), CACHE_TAGS.SUBMISSIONS);
         revalidatePath('/admin/reviews');
         revalidatePath('/editor/reviews');
         return { success: true };

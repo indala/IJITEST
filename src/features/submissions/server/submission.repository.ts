@@ -146,7 +146,7 @@ export async function findSubmissionById(id: number): Promise<SubmissionUI | nul
         };
     } catch (error) {
         cacheLogger.error(CACHE_TAGS.SUBMISSION(id), error);
-        return null;
+        throw error;
     }
 }
 

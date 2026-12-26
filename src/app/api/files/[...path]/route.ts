@@ -34,7 +34,14 @@ export async function GET(
     const { path: pathSegments } = await params;
 
     // Path traversal check
-    if (pathSegments.some(segment => segment === '..' || segment === '.' || segment === '')) {
+    if (pathSegments.some(segment =>
+        segment === '..'
+        || segment === '.'
+        || segment === ''
+        || segment.includes('..')
+        || segment.includes('\\')
+        || segment.includes('\0')
+    )) {
         return new NextResponse("Forbidden", { status: 403 });
     }
 
@@ -125,13 +132,14 @@ async function serveFile(relativePath: string, verifiedBuffer?: Buffer) {
 
     // Attempt zero-buffer direct stream piping from storage-service
     try {
-        const { serviceUrl, headers } = getStorageServiceRequestConfig();
+        const { serviceUrl, headers, timeoutMs } = getStorageServiceRequestConfig();
         const downloadUrl = new URL('storage/download', `${serviceUrl}/`);
         downloadUrl.searchParams.set('path', cleanRelativePath);
 
         const storageRes = await fetch(downloadUrl.toString(), {
             headers,
             cache: 'no-store',
+            signal: AbortSignal.timeout(timeoutMs),
         });
 
         if (storageRes.ok && storageRes.body) {

@@ -22,11 +22,13 @@ import {
 test("allows only the intended payment status transitions", () => {
     assert.equal(canTransitionPaymentStatus("pending", "paid"), true);
     assert.equal(canTransitionPaymentStatus("pending", "failed"), true);
+    assert.equal(canTransitionPaymentStatus("failed", "paid"), true);
     assert.equal(canTransitionPaymentStatus("paid", "verified"), true);
 
     for (const from of ["paid", "verified", "failed", "waived"] as const) {
         for (const to of ["pending", "paid", "verified", "failed", "waived"] as const) {
             if (from === "paid" && to === "verified") continue;
+            if (from === "failed" && to === "paid") continue;
             assert.equal(canTransitionPaymentStatus(from, to), false, `${from} -> ${to}`);
         }
     }

@@ -1,8 +1,16 @@
 import type { PaymentStatus, FileType } from "@/db/types";
 
+export const ALLOWED_PAYMENT_CURRENCIES = ["INR", "USD"] as const;
+export type AllowedPaymentCurrency = (typeof ALLOWED_PAYMENT_CURRENCIES)[number];
+
+export function isAllowedPaymentCurrency(currency: string): currency is AllowedPaymentCurrency {
+    return (ALLOWED_PAYMENT_CURRENCIES as readonly string[]).includes(currency.trim().toUpperCase());
+}
+
 export function canTransitionPaymentStatus(from: PaymentStatus, to: PaymentStatus): boolean {
     return (
-        (from === "pending" && (to === "paid" || to === "failed")) ||
+        ((from === "pending" || from === "failed") && to === "paid") ||
+        (from === "pending" && to === "failed") ||
         (from === "paid" && to === "verified")
     );
 }
@@ -81,15 +89,16 @@ export function canReviewerAccessAssignment(
     if (!canReviewerAccessAssignmentStatus(status)) return false;
     if (!deadline) return true;
 
-    const deadlineDate = typeof deadline === "string"
-        ? deadline.slice(0, 10)
-        : deadline.toISOString().slice(0, 10);
-    const currentDate = new Intl.DateTimeFormat("en-CA", {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
-    }).format(now);
+    });
+    const deadlineDate = typeof deadline === "string"
+        ? deadline.slice(0, 10)
+        : formatter.format(deadline);
+    const currentDate = formatter.format(now);
 
     return deadlineDate >= currentDate;
 }

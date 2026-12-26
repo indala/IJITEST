@@ -119,18 +119,6 @@ export async function getSections(): Promise<ActionResponse<Section[]>> {
             .where(eq(sections.isInactive, false))
             .orderBy(asc(sections.sequence), asc(sections.title));
 
-        if (rows.length === 0) {
-            const countRes = await db.select({ val: count() }).from(sections);
-            if ((countRes[0]?.val ?? 0) === 0) {
-                await seedDefaultSections();
-                const rechecked = await db.select()
-                    .from(sections)
-                    .where(eq(sections.isInactive, false))
-                    .orderBy(asc(sections.sequence), asc(sections.title));
-                return actionSuccess(rechecked);
-            }
-        }
-
         return actionSuccess(rows);
     } catch (error) {
         cacheLogger.error(CACHE_TAGS.SECTIONS, error);

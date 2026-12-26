@@ -195,6 +195,11 @@ export async function getIssueNextPages(
     submissionId?: number
 ): Promise<ActionResponse<{ startPage: number; endPage: number; pageCount: number; previousEndPage: number }>> {
     try {
+        const session = await getServerSession();
+        if (!session?.user || !["admin", "editor"].includes(session.user.role)) {
+            return actionError("Unauthorized");
+        }
+
         const [issue] = await db
             .select({ volumeNumber: volumesIssues.volumeNumber })
             .from(volumesIssues)
@@ -375,32 +380,11 @@ export async function assignPaperToIssue(
             return actionError("The current Crossref DOI has a deposit pending. Wait for its status to resolve before changing the DOI or provider.");
         }
 
-        // 6. Generate Branded PDF OUTSIDE transaction (IO operation)
+        // 6. Commit assignment inside a row-locked transaction BEFORE branding PDF
+        //    so a concurrent Crossref deposit cannot race with PDF generation.
         const brandedFileName = `${submission.paperId}-published.pdf`;
         const brandedRelativePath = `/api/files/published/${brandedFileName}`;
         const cleanInput = latestPdf.fileUrl;
-
-        await triggerPdfBranding(cleanInput, brandedRelativePath, {
-            journalName: settings['journalName'] || "International Journal of Innovative Trends in Engineering Science and Technology",
-            journalShortName: settings['journalShortName'] || "IJITEST",
-            volume: issue.volumeNumber,
-            issue: issue.issueNumber,
-            year: issue.year,
-            monthRange: issue.monthRange || "",
-            issn: settings['issnNumber'] || "3139-6887",
-            website: settings['journalWebsite'] || "https://ijitest.org",
-            paperId: submission.paperId,
-            startPage: confirmedStartPage,
-            endPage: confirmedEndPage,
-            doi: resolvedDoi,
-            license: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
-            receivedDate: formatPublicationDate(submission.submittedAt),
-            acceptedDate: formatPublicationDate(submission.decisionAt),
-            firstAuthor: extractFirstAuthor(submission),
-            runningTitle: extractRunningTitle(submission.title),
-        });
-
-        // 7. Database transaction — only pure DB ops
         const publishedDate = isIssuePublished ? new Date() : null;
         const targetStatus = isIssuePublished ? 'published' : 'accepted';
 
@@ -465,6 +449,64 @@ export async function assignPaperToIssue(
             return actionError("The current Crossref DOI has a deposit pending. Wait for its status to resolve before changing the DOI or provider.");
         }
 
+        // 7. Generate Branded PDF after DB lock & claim succeed
+        try {
+            await triggerPdfBranding(cleanInput, brandedRelativePath, {
+                journalName: settings['journalName'] || "International Journal of Innovative Trends in Engineering Science and Technology",
+                journalShortName: settings['journalShortName'] || "IJITEST",
+                volume: issue.volumeNumber,
+                issue: issue.issueNumber,
+                year: issue.year,
+                monthRange: issue.monthRange || "",
+                issn: settings['issnNumber'] || "3139-6887",
+                website: settings['journalWebsite'] || "https://ijitest.org",
+                paperId: submission.paperId,
+                startPage: confirmedStartPage,
+                endPage: confirmedEndPage,
+                doi: resolvedDoi,
+                license: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+                receivedDate: formatPublicationDate(submission.submittedAt),
+                acceptedDate: formatPublicationDate(submission.decisionAt),
+                firstAuthor: extractFirstAuthor(submission),
+                runningTitle: extractRunningTitle(submission.title),
+            });
+        } catch (brandingError) {
+            console.error("Assign Paper post-commit PDF branding failed:", {
+                submissionId,
+                paperId: submission.paperId,
+                issueId,
+                brandedRelativePath,
+                error: brandingError,
+            });
+            await logSubmissionEvent({
+                submissionId,
+                eventType: 'comment_added',
+                userId: session.user.id,
+                description: `Paper assigned to Volume ${issue.volumeNumber}, Issue ${issue.issueNumber}, but branded PDF generation failed and requires retry.`,
+                metadata: {
+                    action: 'branding_failed',
+                    issueId,
+                    volume: issue.volumeNumber,
+                    issue: issue.issueNumber,
+                    brandedRelativePath,
+                },
+            }).catch((logErr) => console.error("Failed to log branding failure event:", logErr));
+
+            purgeCacheTags(
+                CACHE_TAGS.SUBMISSION(submissionId),
+                CACHE_TAGS.SUBMISSIONS,
+                CACHE_TAGS.PUBLICATIONS,
+                CACHE_TAGS.ARCHIVES,
+                CACHE_TAGS.LATEST_ISSUE,
+                CACHE_TAGS.PUBLIC_DATA,
+                CACHE_TAGS.PAPER(submission.paperId),
+            );
+            revalidatePath(`/admin/submissions/${submissionId}`);
+            revalidatePath(`/editor/submissions/${submissionId}`);
+            revalidatePath('/admin/publications');
+            return actionError("Paper assignment was saved, but branded PDF generation failed. Please re-run assignment to regenerate the branded PDF.");
+        }
+
         // 7. Notifications & Search Engine indexing (only if issue is already published)
         if (isIssuePublished) {
             const template = await emailTemplates.manuscriptPublished(
@@ -517,7 +559,7 @@ export async function assignPaperToIssue(
                     type: "paper_accepted",
                     priority: "medium",
                     message: `Your manuscript ${submission.paperId} has been assigned to Volume ${issue.volumeNumber}, Issue ${issue.issueNumber} and scheduled for publication.`,
-                    actionLink: `/admin/submissions/${submissionId}`,
+                    actionLink: `/author/submissions/${submissionId}`,
                     metadata: { submissionId, paperId: submission.paperId }
                 });
             } catch (e) {
@@ -843,10 +885,6 @@ export async function deleteVolumeIssue(id: number): Promise<ActionResponse> {
             if (paper?.paperId) updateTag(CACHE_TAGS.PAPER(paper.paperId));
         });
 
-        return actionSuccess();
-    } catch (error) {
-        return serverError(error, "delete publication");
-    } finally {
         revalidatePath('/admin/publications');
         revalidatePath('/admin/submissions');
         revalidatePath('/', 'page');
@@ -858,6 +896,10 @@ export async function deleteVolumeIssue(id: number): Promise<ActionResponse> {
         updateTag(CACHE_TAGS.ARCHIVES);
         updateTag(CACHE_TAGS.LATEST_ISSUE);
         updateTag(CACHE_TAGS.PUBLIC_DATA);
+
+        return actionSuccess();
+    } catch (error) {
+        return serverError(error, "delete publication");
     }
 }
 
@@ -1174,26 +1216,59 @@ export async function updatePublicationDoi(
             }
         }
 
-        const isDoiChanged = pub.doi !== finalDoi;
-        const newRegStatus = resolvedProvider === 'crossref'
-            ? (isAlreadyLiveOnCrossref
-                ? 'registered'
-                : (isDoiChanged ? 'none' : pub.doiRegistrationStatus))
-            : (resolvedProvider === 'none' ? 'none' : pub.doiRegistrationStatus);
-
-        // 2. Update DOI & Provider in database
-        await db.update(publications)
-            .set({ 
-                doi: finalDoi,
-                doiProvider: resolvedProvider,
-                ...(resolvedProvider === 'zenodo' && finalDoi ? {
-                    zenodoDoi: finalDoi,
-                    zenodoStatus: 'published' as const,
-                } : {}),
-                doiRegistrationStatus: newRegStatus,
-                doiRegistrationBatchId: isDoiChanged ? null : pub.doiRegistrationBatchId,
+        // 2. Update DOI & Provider in database with row lock guarding pending Crossref deposits
+        const updated = await db.transaction(async (tx) => {
+            const [lockedPub] = await tx.select({
+                doi: publications.doi,
+                doiProvider: publications.doiProvider,
+                doiRegistrationStatus: publications.doiRegistrationStatus,
+                doiRegistrationBatchId: publications.doiRegistrationBatchId,
             })
-            .where(eq(publications.submissionId, submissionId));
+                .from(publications)
+                .where(eq(publications.submissionId, submissionId))
+                .for("update");
+
+            if (!lockedPub) {
+                return { ok: false as const, error: "Publication not found for this submission." };
+            }
+
+            if (
+                lockedPub.doiProvider === 'crossref' &&
+                lockedPub.doiRegistrationStatus === 'pending' &&
+                (lockedPub.doi?.toLowerCase() !== finalDoi?.toLowerCase() || resolvedProvider !== lockedPub.doiProvider)
+            ) {
+                return {
+                    ok: false as const,
+                    error: "The current Crossref DOI has a deposit pending. Wait for its status to resolve before changing the DOI or provider.",
+                };
+            }
+
+            const lockedDoiChanged = lockedPub.doi !== finalDoi;
+            const lockedRegStatus = resolvedProvider === 'crossref'
+                ? (isAlreadyLiveOnCrossref
+                    ? 'registered'
+                    : (lockedDoiChanged ? 'none' : lockedPub.doiRegistrationStatus))
+                : (resolvedProvider === 'none' ? 'none' : lockedPub.doiRegistrationStatus);
+
+            await tx.update(publications)
+                .set({
+                    doi: finalDoi,
+                    doiProvider: resolvedProvider,
+                    ...(resolvedProvider === 'zenodo' && finalDoi ? {
+                        zenodoDoi: finalDoi,
+                        zenodoStatus: 'published' as const,
+                    } : {}),
+                    doiRegistrationStatus: lockedRegStatus,
+                    doiRegistrationBatchId: lockedDoiChanged ? null : lockedPub.doiRegistrationBatchId,
+                })
+                .where(eq(publications.submissionId, submissionId));
+
+            return { ok: true as const, regStatus: lockedRegStatus };
+        });
+
+        if (!updated.ok) {
+            return actionError(updated.error);
+        }
 
         // 3. If a published PDF exists, re-brand it with the updated DOI
         const subRes = await getSubmissionById(submissionId);
@@ -1235,7 +1310,7 @@ export async function updatePublicationDoi(
             metadata: finalDoi ? { doi: finalDoi } : {}
         });
 
-        if (resolvedProvider === 'crossref' && newRegStatus === 'registered') {
+        if (resolvedProvider === 'crossref' && updated.regStatus === 'registered') {
             await tryAutoDepositToZenodo(submissionId);
         }
 
