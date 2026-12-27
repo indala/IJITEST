@@ -42,5 +42,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Scratch, logs & agent notes / SQL backups
+errors.txt
+.task-summaries/
+*-backup.sql
+*.sql.bak
+
 # user-generated uploads (manuscripts, photos, PDFs — never commit these)
 

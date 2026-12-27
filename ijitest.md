@@ -192,7 +192,7 @@ IJITEST strictly complies with the guidelines of the **Committee on Publication 
 ### 8.1 Stack & Frameworks
 - **Framework**: Next.js 15+ (App Router, React 19, Server Actions, Server Components).
 - **Styling**: Tailwind CSS v4, Lucide Icons, Framer Motion.
-- **Database**: MariaDB / MySQL (`<DB_NAME>` on Hostinger cloud infrastructure `<DB_HOST>:3306`).
+- **Database**: MariaDB / MySQL (configured via environment variables).
 - **ORM / Query Layer**: Drizzle ORM / Native MySQL connection pool.
 - **Authentication**: NextAuth.js (Role-based access: `admin`, `editor`, `reviewer`, `author`).
 - **Document Handling**: PDF generation via `pdf-lib`, DOCX parsing via `mammoth`.

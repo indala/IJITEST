@@ -206,7 +206,7 @@ This confirms the application currently uses `paymentPending` for multiple meani
 ## 7. Read-only legacy `paymentPending` data inventory
 
 **Inventory date:** 2026-12-06  
-**Connection:** `live_mysql_server` → Hostinger MySQL host `<DB_HOST>`, database `<DB_NAME>`. The connection registry labels this connection `env=dev` and `mode=read_write`; the host/database match the previously identified IJITEST Hostinger database. All queries in this inventory were SELECT-only. No writes, DDL, exports or backup operations were performed.
+**Connection:** `live_mysql_server` → configured Hostinger MySQL database (`<DB_HOST>` / `<DB_NAME>`). The connection registry labels this connection `env=dev` and `mode=read_write`; the host/database match the previously identified IJITEST Hostinger database. All queries in this inventory were SELECT-only. No writes, DDL, exports or backup operations were performed.
 
 ### Current submission-state counts
 
