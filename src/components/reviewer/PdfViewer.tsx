@@ -88,7 +88,7 @@ export function PdfViewer({ pdfUrl, title }: PdfViewerProps) {
     // Desktop View: Embedded Iframe with accessible persistent header controls + floating hover bar
     return (
         <div
-            className="relative w-full h-full bg-white group flex flex-col"
+            className="relative w-full h-full bg-card group flex flex-col"
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
@@ -136,7 +136,7 @@ export function PdfViewer({ pdfUrl, title }: PdfViewerProps) {
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 10 }}
-                        className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/95 backdrop-blur-xl border border-border/40 shadow-2xl z-20"
+                        className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-2xl bg-card/95 backdrop-blur-xl border border-border/60 shadow-2xl z-20"
                     >
                         <Button
                             variant="ghost"

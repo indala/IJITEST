@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 
 export const metadata = {
     title: "Reviewer Messages",
-    description: "Direct peer-review synchronization chat channels with editors and administrators."
+    description: "Direct messaging with editors and administrators."
 };
 
 export default function ReviewerMessagesPage() {
@@ -16,7 +16,7 @@ export default function ReviewerMessagesPage() {
                     <p className="text-caption text-muted-foreground animate-pulse">Loading messages...</p>
                 </div>
             }>
-                <div className="flex-1 min-h-0 px-6 pb-6 flex flex-col overflow-hidden">
+                <div className="flex-1 min-h-0 px-2 pb-3 sm:px-4 sm:pb-4 lg:px-6 lg:pb-6 flex flex-col overflow-hidden">
                     <LiveChatContent />
                 </div>
             </Suspense>

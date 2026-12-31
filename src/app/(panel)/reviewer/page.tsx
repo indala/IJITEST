@@ -48,8 +48,7 @@ const getReviewerAssignments = cache(async (userId: string) => {
         .leftJoin(submissions, eq(reviewAssignments.submissionId, submissions.id))
         .leftJoin(submissionVersions, eq(reviewAssignments.versionId, submissionVersions.id))
         .where(eq(reviewAssignments.reviewerId, userId))
-        .orderBy(desc(reviewAssignments.assignedAt))
-        .limit(10);
+        .orderBy(desc(reviewAssignments.assignedAt));
 });
 
 /* Streaming Component: Reviewer Stats */
@@ -71,7 +70,7 @@ async function ReviewerStatsSection({ userId }: { userId: string }) {
                 </div>
                 <div>
                     <h4 className="font-bold text-foreground">{totalAssigned}</h4>
-                    <p className="text-caption text-muted-foreground mt-0.5">Assigned Tasks</p>
+                    <p className="text-caption text-muted-foreground mt-0.5">Total Assigned</p>
                 </div>
             </Card>
 
@@ -84,7 +83,7 @@ async function ReviewerStatsSection({ userId }: { userId: string }) {
                 </div>
                 <div>
                     <h4 className="font-bold text-foreground">{completedReviews}</h4>
-                    <p className="text-caption text-muted-foreground mt-0.5">Completed Evaluations</p>
+                    <p className="text-caption text-muted-foreground mt-0.5">Completed</p>
                 </div>
             </Card>
 
@@ -97,7 +96,7 @@ async function ReviewerStatsSection({ userId }: { userId: string }) {
                 </div>
                 <div>
                     <h4 className="font-bold text-foreground">{pendingReviews}</h4>
-                    <p className="text-caption text-muted-foreground mt-0.5">Awaiting Review</p>
+                    <p className="text-caption text-muted-foreground mt-0.5">Pending</p>
                 </div>
             </Card>
 
@@ -106,12 +105,12 @@ async function ReviewerStatsSection({ userId }: { userId: string }) {
                     <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center">
                         <Zap className="w-4 h-4 text-purple-500" />
                     </div>
-                    <Badge variant="outline" className="bg-purple-500/10 text-purple-600 border-none font-semibold text-badge">HEALTH</Badge>
+                    <Badge variant="outline" className="bg-purple-500/10 text-purple-600 border-none font-semibold text-badge">PROGRESS</Badge>
                 </div>
                 <div className="space-y-1">
                     <div className="flex items-center justify-between">
                         <h4 className="font-bold text-foreground">{completionRate.toFixed(0)}%</h4>
-                        <span className="text-caption text-muted-foreground">Accuracy</span>
+                        <span className="text-caption text-muted-foreground">Completion</span>
                     </div>
                     <Progress value={completionRate} className="h-1.5 bg-muted" />
                 </div>
@@ -122,26 +121,26 @@ async function ReviewerStatsSection({ userId }: { userId: string }) {
 
 /* Streaming Component: Reviewer Assignment Queue */
 async function ReviewerQueueSection({ userId }: { userId: string }) {
-    const assignedReviews = await getReviewerAssignments(userId);
+    const assignedReviews = (await getReviewerAssignments(userId)).slice(0, 10);
 
     return (
-        <Card className="lg:col-span-8 border-border/70 shadow-2xs bg-card overflow-hidden rounded-xl">
+        <Card className="lg:col-span-8 border-border/70 shadow-2xs bg-card overflow-hidden rounded-xl py-0 gap-0">
             <div className="p-3.5 sm:p-4 border-b border-border/70 flex items-center justify-between bg-muted/10">
-                <h3 className="card-title-brand font-semibold">Evaluation Queue</h3>
+                <h3 className="card-title-brand font-semibold">Assigned Reviews</h3>
                 <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-caption font-medium text-muted-foreground">Live Updates</span>
+                    <span className="text-caption font-medium text-muted-foreground">Recent Assignments</span>
                 </div>
             </div>
             <div className="divide-y divide-border/70">
                 {assignedReviews.length === 0 ? (
-                    <div className="p-10 text-center space-y-2.5">
+                    <div className="p-8 text-center space-y-2">
                         <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center mx-auto opacity-40">
                             <Shield className="w-5 h-5" />
                         </div>
                         <div className="space-y-0.5">
-                            <p className="font-semibold text-foreground">No Assignments Found</p>
-                            <p className="text-caption text-muted-foreground">New tasks will appear here once editorial authorization is granted.</p>
+                            <p className="font-semibold text-foreground">No review assignments yet</p>
+                            <p className="text-caption text-muted-foreground">Assigned manuscripts will appear here once assigned by an editor.</p>
                         </div>
                     </div>
                 ) : assignedReviews.map((review) => (
@@ -149,8 +148,8 @@ async function ReviewerQueueSection({ userId }: { userId: string }) {
                         <div className="flex items-start justify-between gap-3">
                             <div className="space-y-1.5 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant="outline" className="text-badge font-mono border-border/70 px-2 py-0.5">REF: {review.paperId}</Badge>
-                                    <Badge className={`text-badge font-semibold py-0.5 px-2 border-none ${review.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'} `}>
+                                    <Badge variant="outline" className="text-badge font-mono border-border/70 px-2 py-0.5">{review.paperId}</Badge>
+                                    <Badge className={`text-badge font-semibold py-0.5 px-2 border-none capitalize ${review.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
                                         {review.status}
                                     </Badge>
                                     {review.deadline && (
@@ -165,15 +164,16 @@ async function ReviewerQueueSection({ userId }: { userId: string }) {
                                 </div>
                             </div>
                             {canReviewerAccessAssignment(review.status, review.deadline) ? (
-                                <Button asChild size="sm" className="bg-secondary h-8 px-3 font-semibold rounded-lg transition-colors">
+                                <Button asChild size="sm" className="bg-secondary h-8 px-3 font-semibold rounded-lg transition-colors shrink-0">
                                     <Link href={`/reviewer/submissions/${review.submissionId}`}>
-                                        Evaluate <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                                        Review <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                                     </Link>
                                 </Button>
                             ) : (
-                                <Button asChild size="sm" variant="outline" className="h-8 px-3 font-semibold rounded-lg transition-colors">
+                                <Button asChild size="sm" variant="outline" className="h-8 px-3 font-semibold rounded-lg transition-colors shrink-0">
                                     <Link href="/reviewer/reviews">
-                                        View Details <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                                        {review.status === 'completed' ? 'Completed' : review.status === 'assigned' ? 'Invitation Sent' : 'View'}
+                                        <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                                     </Link>
                                 </Button>
                             )}
@@ -218,7 +218,7 @@ async function ReviewerMySubmissionsSection() {
                             <span className="flex items-center gap-1.5 font-medium"><Clock className="w-3.5 h-3.5 opacity-60" /> {paper.submittedAt ? new Date(paper.submittedAt).toLocaleDateString() : 'N/A'}</span>
                             <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-primary hover:bg-primary/10 rounded-md font-semibold">
                                 <Link href={`/track?id=${paper.paperId}`} className="flex items-center gap-1">
-                                    Trace <ExternalLink className="w-3 h-3" />
+                                    Track <ExternalLink className="w-3 h-3" />
                                 </Link>
                             </Button>
                         </div>
@@ -293,7 +293,7 @@ async function ReviewerDashboardContent() {
             {/* Main Content Area */}
             <Tabs defaultValue="active-tasks" className="space-y-3 sm:space-y-4">
                 <TabsList className="bg-muted/40 p-1 rounded-lg border border-border/70">
-                    <TabsTrigger value="active-tasks" className="rounded-md font-medium text-body-sm px-3.5 py-1.5 data-[state=active]:bg-background data-[state=active]:shadow-2xs">Evaluation Queue</TabsTrigger>
+                    <TabsTrigger value="active-tasks" className="rounded-md font-medium text-body-sm px-3.5 py-1.5 data-[state=active]:bg-background data-[state=active]:shadow-2xs">Assigned Reviews</TabsTrigger>
                     <TabsTrigger value="my-papers" className="rounded-md font-medium text-body-sm px-3.5 py-1.5 data-[state=active]:bg-background data-[state=active]:shadow-2xs">My Submissions</TabsTrigger>
                 </TabsList>
 
@@ -319,14 +319,14 @@ async function ReviewerDashboardContent() {
                                 <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
                                     <MessageSquare className="w-4 h-4 text-primary" />
                                 </div>
-                                <h3 className="card-title-brand font-semibold">Editorial Guidelines</h3>
+                                <h3 className="card-title-brand font-semibold">Review Guidelines</h3>
                                 <p className="text-caption text-muted-foreground leading-relaxed">
-                                    Please ensure all evaluations are completed within the designated timeframe. Your feedback directly supports the journal&apos;s publication cycle.
+                                    Please complete each review before its deadline. Your feedback helps editors make fair and timely publication decisions.
                                 </p>
                                 <div className="space-y-2 pt-1">
                                     <div className="flex items-center gap-2 text-body-sm font-medium text-foreground">
                                         <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                        Double-Blind Protocol
+                                        Double-Blind Review
                                     </div>
                                     <div className="flex items-center gap-2 text-body-sm font-medium text-foreground">
                                         <div className="w-1.5 h-1.5 rounded-full bg-primary" />
@@ -334,7 +334,7 @@ async function ReviewerDashboardContent() {
                                     </div>
                                     <div className="flex items-center gap-2 text-body-sm font-medium text-foreground">
                                         <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                        Technical Merit Criteria
+                                        Constructive Feedback
                                     </div>
                                 </div>
                             </div>

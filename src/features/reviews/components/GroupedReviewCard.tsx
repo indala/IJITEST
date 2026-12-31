@@ -5,6 +5,7 @@ import { CheckCircle, X, Download, RefreshCw, UserCheck } from 'lucide-react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -57,6 +58,9 @@ export const GroupedReviewCard = React.memo(({
     const [incomingReviewerId, setIncomingReviewerId] = useState('');
     const [replaceReason, setReplaceReason] = useState('');
     const [isReplacing, setIsReplacing] = useState(false);
+    const [revokeTarget, setRevokeTarget] = useState<ReviewAssignment | null>(null);
+    const [revokeReason, setRevokeReason] = useState('');
+    const [isRevoking, setIsRevoking] = useState(false);
 
     const handleToggleComment = (assignmentId: number) => {
         setSelectedComments(prev => ({
@@ -103,88 +107,78 @@ export const GroupedReviewCard = React.memo(({
     };
 
     return (
-        <Card className="border-border/50 shadow-sm hover:shadow-xl transition-all group overflow-hidden bg-card rounded-2xl">
-            <CardContent className="p-8 space-y-6">
+        <Card className="border-border/70 shadow-2xs hover:shadow-sm transition-all group overflow-hidden bg-card rounded-xl py-0 gap-0">
+            <CardContent className="p-4 sm:p-5 space-y-4">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-4 border-b border-border/50">
-                    <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Badge className={`h-6 px-3 text-badge font-bold rounded-lg border-none ${getStatusColor(group.submissionStatus)} `}>
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 pb-3 border-b border-border/60">
+                    <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Badge className={`h-5 px-2 text-badge font-semibold rounded-md border-none capitalize ${getStatusColor(group.submissionStatus)}`}>
                                 {group.submissionStatus.replace(/([A-Z])/g, ' $1').toLowerCase()}
                             </Badge>
-                            <span className="font-mono font-bold text-meta bg-muted px-2 py-1 rounded border border-border/50 text-muted-foreground mr-1">
+                            <span className="font-mono font-semibold text-meta bg-muted px-2 py-0.5 rounded border border-border/60 text-muted-foreground">
                                 {group.paperId}
                             </span>
                         </div>
-                        <h3 className="font-semibold text-foreground leading-tight group-hover:text-primary transition-colors">
+                        <h3 className="font-semibold text-foreground leading-snug group-hover:text-primary transition-colors">
                             {group.title}
                         </h3>
                     </div>
-                    <div className="flex flex-col items-end shrink-0">
-                        <div className="text-caption font-bold text-muted-foreground">Review Progress</div>
-                        <div className="text-body-sm font-black text-primary">
+                    <div className="flex flex-col items-start md:items-end shrink-0 gap-1">
+                        <div className="text-caption font-medium text-muted-foreground">Review Progress</div>
+                        <div className="text-body-sm font-bold text-primary">
                             {completedReviews} of {totalReviews} complete
                         </div>
-                        {/* Progress Bar */}
-                        <div className="w-32 h-1.5 bg-muted rounded-full overflow-hidden mt-1 border border-border/20">
-                            <div 
-                                className={`h-full bg-linear-to-r from-primary to-primary/80 transition-all duration-500 ${
-                                    totalReviews <= 0 || completedReviews <= 0 ? 'w-0' :
-                                    completedReviews >= totalReviews ? 'w-full' :
-                                    (completedReviews / totalReviews) <= 0.2 ? 'w-1/5' :
-                                    (completedReviews / totalReviews) <= 0.25 ? 'w-1/4' :
-                                    (completedReviews / totalReviews) <= 0.35 ? 'w-1/3' :
-                                    (completedReviews / totalReviews) <= 0.45 ? 'w-2/5' :
-                                    (completedReviews / totalReviews) <= 0.55 ? 'w-1/2' :
-                                    (completedReviews / totalReviews) <= 0.62 ? 'w-3/5' :
-                                    (completedReviews / totalReviews) <= 0.7 ? 'w-2/3' :
-                                    (completedReviews / totalReviews) <= 0.78 ? 'w-3/4' : 'w-4/5'
-                                } `} 
-                            />
-                        </div>
+                        <Progress
+                            value={totalReviews > 0 ? Math.min(100, (completedReviews / totalReviews) * 100) : 0}
+                            className="w-32 h-1.5 bg-muted"
+                        />
                     </div>
                 </div>
 
                 {/* Reviewers List */}
-                <div className="space-y-4">
-                    <h4 className="font-bold text-primary tracking-[0.3em] uppercase opacity-60">
-                        Assigned Reviewers & Evaluations
+                <div className="space-y-2.5">
+                    <h4 className="text-label font-semibold text-muted-foreground uppercase tracking-wider">
+                        Assigned Reviewers
                     </h4>
-                    <div className="grid gap-3">
+                    <div className="grid gap-2.5">
                         {group.assignments.map((assignment) => {
                             const isCompleted = assignment.status === 'completed';
                             return (
                                 <div 
                                     key={assignment.id} 
-                                    className={`p-4 rounded-xl border transition-all ${
+                                    className={`p-3 sm:p-3.5 rounded-lg border transition-all ${
                                         isCompleted 
-                                            ? 'bg-muted/10 border-border/40 hover:bg-muted/20' 
-                                            : 'bg-amber-500/5 border-amber-500/10'
-                                    } `}
+                                            ? 'bg-muted/15 border-border/60 hover:bg-muted/25' 
+                                            : 'bg-amber-500/5 border-amber-500/15'
+                                    }`}
                                 >
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div className="space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-body-sm font-bold text-foreground">{assignment.reviewerName}</span>
-                                                <Badge className={`h-5 text-badge font-extrabold uppercase border-none rounded ${
-                                                    isCompleted ? 'bg-emerald-500 text-white' : ['revoked', 'expired', 'declined'].includes(assignment.status) ? 'bg-muted text-muted-foreground' : 'bg-amber-500 text-white'
-                                                } `}>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-body-sm font-semibold text-foreground">{assignment.reviewerName || 'Assigned Reviewer'}</span>
+                                                <Badge variant="outline" className="h-5 text-badge font-medium rounded border-border/60">
+                                                    Round {assignment.reviewRound || 1}
+                                                </Badge>
+                                                <Badge className={`h-5 text-badge font-semibold capitalize border-none rounded ${
+                                                    isCompleted ? 'bg-emerald-600 text-white' : ['revoked', 'expired', 'declined'].includes(assignment.status) ? 'bg-muted text-muted-foreground' : 'bg-amber-500 text-white'
+                                                }`}>
                                                     {assignment.status}
                                                 </Badge>
                                             </div>
-                                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
+                                            <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-caption text-muted-foreground">
                                                 <span>Assigned: {assignment.assignedAt ? new Date(assignment.assignedAt).toLocaleDateString('en-US') : 'N/A'}</span>
                                                 <span>Deadline: {assignment.deadline ? new Date(assignment.deadline).toLocaleDateString('en-US') : 'N/A'}</span>
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
                                             {onReplace && assignment.status !== 'revoked' && (
                                                 <Button
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    className="h-7 px-2 text-xs"
+                                                    className="h-7 px-2.5 text-xs"
                                                     onClick={() => {
                                                         setReplaceTarget(assignment);
                                                         setIncomingReviewerId('');
@@ -199,37 +193,36 @@ export const GroupedReviewCard = React.memo(({
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
-                                                    className="h-7 px-2 text-xs border-destructive/30 text-destructive hover:bg-destructive/5"
-                                                    onClick={async () => {
-                                                        const reason = window.prompt(`Why are you revoking ${assignment.reviewerName}'s assignment?`);
-                                                        if (reason === null) return;
-                                                        await onRevoke(assignment.id, reason);
+                                                    className="h-7 px-2.5 text-xs border-destructive/30 text-destructive hover:bg-destructive/5"
+                                                    onClick={() => {
+                                                        setRevokeTarget(assignment);
+                                                        setRevokeReason('');
                                                     }}
                                                 >
                                                     <X className="w-3 h-3 mr-1" /> Revoke
                                                 </Button>
                                             )}
+                                            {isCompleted && (
+                                                <>
+                                                    <Badge variant="outline" className={`h-6 text-badge font-semibold capitalize rounded border-none ${
+                                                        assignment.decision === 'accept' 
+                                                            ? 'bg-emerald-500/10 text-emerald-700' 
+                                                            : assignment.decision === 'reject' 
+                                                            ? 'bg-rose-500/10 text-rose-700' 
+                                                            : 'bg-amber-500/10 text-amber-700'
+                                                    }`}>
+                                                        {assignment.decision?.replace(/([A-Z])/g, ' $1').toLowerCase() || 'Completed'}
+                                                    </Badge>
+                                                    {assignment.feedbackFilePath && (
+                                                        <Button asChild variant="ghost" size="sm" className="h-7 gap-1 font-semibold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/5 rounded-md">
+                                                            <a href={assignment.feedbackFilePath} download>
+                                                                <Download className="w-3.5 h-3.5" /> File
+                                                            </a>
+                                                        </Button>
+                                                    )}
+                                                </>
+                                            )}
                                         </div>
-                                        {isCompleted && (
-                                            <div className="flex items-center gap-3">
-                                                <Badge variant="outline" className={`h-6 text-badge font-bold uppercase rounded border-none ${
-                                                    assignment.decision === 'accept' 
-                                                        ? 'bg-emerald-500/10 text-emerald-500' 
-                                                        : assignment.decision === 'reject' 
-                                                        ? 'bg-rose-500/10 text-rose-500' 
-                                                        : 'bg-amber-500/10 text-amber-500'
-                                                } `}>
-                                                    {assignment.decision?.replace(/([A-Z])/g, ' $1').toLowerCase() || 'Completed'}
-                                                </Badge>
-                                                {assignment.feedbackFilePath && (
-                                                    <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 font-bold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/5 rounded-lg">
-                                                        <a href={assignment.feedbackFilePath} download>
-                                                            <Download className="w-3.5 h-3.5" /> File
-                                                        </a>
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        )}
                                     </div>
 
                                     {/* Comments selection with Checkbox */}
@@ -399,6 +392,51 @@ export const GroupedReviewCard = React.memo(({
                                 }}
                             >
                                 {isReplacing ? "Replacing..." : "Confirm Replacement"}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                {/* Revoke Assignment Dialog */}
+                <Dialog open={Boolean(revokeTarget)} onOpenChange={(open) => { if (!open) setRevokeTarget(null); }}>
+                    <DialogContent className="sm:max-w-md rounded-xl p-5 bg-card border-border shadow-2xl">
+                        <DialogHeader>
+                            <DialogTitle className="font-bold text-destructive tracking-tight">Revoke Assignment</DialogTitle>
+                            <DialogDescription className="text-caption text-muted-foreground">
+                                Provide a reason for revoking <span className="text-foreground font-medium">{revokeTarget?.reviewerName || "this reviewer"}</span>&apos;s access to <span className="font-mono text-foreground">{group.paperId}</span>.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-2 pt-1">
+                            <label className="form-label-brand font-semibold text-muted-foreground">
+                                Reason
+                            </label>
+                            <Textarea
+                                rows={3}
+                                value={revokeReason}
+                                onChange={(e) => setRevokeReason(e.target.value)}
+                                placeholder="Enter reason for revoking this assignment..."
+                                className="text-body-sm"
+                            />
+                        </div>
+                        <DialogFooter className="pt-3 border-t border-border/50 flex gap-2">
+                            <Button variant="outline" onClick={() => setRevokeTarget(null)} disabled={isRevoking}>
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="destructive"
+                                disabled={isRevoking || !revokeReason.trim()}
+                                onClick={async () => {
+                                    if (!revokeTarget) return;
+                                    setIsRevoking(true);
+                                    try {
+                                        await onRevoke(revokeTarget.id, revokeReason.trim());
+                                        setRevokeTarget(null);
+                                    } finally {
+                                        setIsRevoking(false);
+                                    }
+                                }}
+                            >
+                                {isRevoking ? "Revoking..." : "Confirm Revoke"}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

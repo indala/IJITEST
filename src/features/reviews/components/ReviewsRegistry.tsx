@@ -89,13 +89,13 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     }, [searchParams]);
 
     const handleAccept = useCallback((item: ReviewAssignment) => {
-        toast('Authorize acceptance for this manuscript?', {
+        toast('Accept this manuscript?', {
             action: {
                 label: 'Confirm Accept',
                 onClick: async () => {
                     const res = await decideSubmission(item.submissionId, 'accepted');
                     if (res.success) {
-                        toast.success('Accepted');
+                        toast.success('Manuscript accepted');
                         queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                         refetchReviews();
                     } else toast.error(res.error);
@@ -109,13 +109,13 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     }, [refetchReviews, queryClient]);
 
     const handleReject = useCallback((item: ReviewAssignment) => {
-        toast('Commit final rejection?', {
+        toast('Reject this manuscript?', {
             action: {
                 label: 'Confirm Reject',
                 onClick: async () => {
                     const res = await decideSubmission(item.submissionId, 'rejected');
                     if (res.success) {
-                        toast.success('Rejected');
+                        toast.success('Manuscript rejected');
                         queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                         refetchReviews();
                     } else toast.error(res.error);
@@ -129,29 +129,29 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     }, [refetchReviews, queryClient]);
 
     const handleFeedbackSubmit = useCallback(async (item: ReviewAssignment, formData: FormData) => {
-        const toastId = toast.loading('Submitting...');
+        const toastId = toast.loading('Submitting review...');
         try {
             const result = await submitReview(item.id, formData);
             if (result.success) {
-                toast.success('Feedback committed', { id: toastId });
+                toast.success('Review submitted successfully', { id: toastId });
                 queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                 await refetchReviews();
             } else {
                 toast.error(result.error, { id: toastId });
             }
         } catch {
-            toast.error('Failed to submit findings', { id: toastId });
+            toast.error('Failed to submit review', { id: toastId });
         }
     }, [refetchReviews, queryClient]);
 
     const handleAcceptGroup = useCallback((submissionId: number) => {
-        toast('Authorize acceptance for this manuscript?', {
+        toast('Accept this manuscript?', {
             action: {
                 label: 'Confirm Accept',
                 onClick: async () => {
                     const res = await decideSubmission(submissionId, 'accepted');
                     if (res.success) {
-                        toast.success('Accepted');
+                        toast.success('Manuscript accepted');
                         queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                         refetchReviews();
                     } else toast.error(res.error);
@@ -165,13 +165,13 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     }, [refetchReviews, queryClient]);
 
     const handleRejectGroup = useCallback((submissionId: number) => {
-        toast('Commit final rejection?', {
+        toast('Reject this manuscript?', {
             action: {
                 label: 'Confirm Reject',
                 onClick: async () => {
                     const res = await decideSubmission(submissionId, 'rejected');
                     if (res.success) {
-                        toast.success('Rejected');
+                        toast.success('Manuscript rejected');
                         queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                         refetchReviews();
                     } else toast.error(res.error);
@@ -185,18 +185,18 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
     }, [refetchReviews, queryClient]);
 
     const handleRevisionGroup = useCallback(async (submissionId: number, comments: string) => {
-        const toastId = toast.loading('Submitting revision request...');
+        const toastId = toast.loading('Sending revision request...');
         try {
             const res = await requestResubmissionWithComments(submissionId, comments);
             if (res.success) {
-                toast.success('Revision request committed', { id: toastId });
+                toast.success('Revision request sent', { id: toastId });
                 queryClient.invalidateQueries({ queryKey: reviewKeys.notifications() });
                 refetchReviews();
             } else {
                 toast.error(res.error, { id: toastId });
             }
         } catch {
-            toast.error('Failed to submit revision request', { id: toastId });
+            toast.error('Failed to send revision request', { id: toastId });
         }
     }, [refetchReviews, queryClient]);
 
@@ -286,8 +286,8 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
 
     if (loading) {
         return (
-            <div className="p-32 text-center space-y-6">
-                <div className="w-14 h-14 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin mx-auto" />
+            <div className="p-16 text-center space-y-4">
+                <div className="w-10 h-10 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin mx-auto" />
                 <p className="font-semibold text-muted-foreground text-caption animate-pulse">Loading reviews...</p>
             </div>
         );
@@ -299,12 +299,12 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
             <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border/70 pb-3 sm:pb-4">
                 <div className="space-y-1">
                     <h1 className="panel-title font-bold text-primary">
-                        {role === 'reviewer' ? 'Reviews' : 'Manage Reviews'}
+                        {role === 'reviewer' ? 'My Reviews' : 'Manage Reviews'}
                     </h1>
                     <p className="panel-subtitle text-body-sm text-muted-foreground max-w-2xl leading-relaxed">
                         {role === 'reviewer'
-                            ? 'Technical evaluation portal for manuscript review workflows.'
-                            : 'Global administration of editorial integrity and peer-review lifecycle.'}
+                            ? 'View your assigned manuscripts and submit peer reviews.'
+                            : 'Assign reviewers, track progress, and record editorial decisions.'}
                     </p>
                 </div>
                 {isInternalStaff && (
@@ -334,9 +334,9 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
             />
 
             {/* List */}
-            <div className="space-y-4">
+            <div className="space-y-3">
                 <div className="flex items-center gap-2 px-1">
-                    <h2 className="text-label text-muted-foreground uppercase">Registry Queue</h2>
+                    <h2 className="text-label text-muted-foreground uppercase">Assignments</h2>
                     <Badge variant="outline" className="badge-brand font-medium h-5 px-2 rounded-md">
                         {isInternalStaff ? groupedReviews.length : filteredReviews.length}
                     </Badge>
@@ -371,9 +371,9 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
                     )}
 
                     {((isInternalStaff && groupedReviews.length === 0) || (!isInternalStaff && filteredReviews.length === 0)) && (
-                        <div className="py-24 text-center bg-card border border-dashed border-border/70 rounded-2xl space-y-4">
-                            <ShieldAlert className="w-12 h-12 text-muted-foreground/30 mx-auto" />
-                            <p className="text-body-sm text-muted-foreground">No matching evaluations found</p>
+                        <div className="py-12 text-center bg-card border border-dashed border-border/70 rounded-xl space-y-3">
+                            <ShieldAlert className="w-10 h-10 text-muted-foreground/30 mx-auto" />
+                            <p className="text-body-sm text-muted-foreground">No matching review assignments found</p>
                         </div>
                     )}
                 </div>
@@ -384,7 +384,7 @@ export function ReviewsRegistry({ role }: { role: ReviewsRegistryRole }) {
 
 export default function ReviewsRegistrySuspense(props: { role: ReviewsRegistryRole }) {
     return (
-        <Suspense fallback={<div className="p-20 text-center text-label font-bold text-primary/20 tracking-widest animate-pulse">SYNCHRONIZING INTERFACE...</div>}>
+        <Suspense fallback={<div className="p-12 text-center text-label font-medium text-muted-foreground animate-pulse">Loading reviews...</div>}>
             <ReviewsRegistry {...props} />
         </Suspense>
     );
