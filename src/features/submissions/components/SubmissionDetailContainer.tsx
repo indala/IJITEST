@@ -68,9 +68,9 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
         <section className="space-y-3 sm:space-y-4 pb-8 sm:pb-12">
             {/* Breadcrumb / Top Bar */}
             <div className="flex items-center justify-between gap-3">
-                <Button asChild variant="ghost" size="sm" className="h-8 gap-2 text-muted-foreground hover:text-primary font-semibold tracking-widest -ml-2 cursor-pointer capitalize">
+                <Button asChild variant="ghost" size="sm" className="h-8 gap-2 text-muted-foreground hover:text-primary font-semibold -ml-2 cursor-pointer">
                     <Link className="cursor-pointer" href={role === 'admin' ? "/admin/submissions" : "/editor/submissions"}>
-                        <ChevronLeft className="w-4 h-4" /> {role === 'admin' ? "Submissions Console" : "Editorial queue"}
+                        <ChevronLeft className="w-4 h-4" /> Back to Submissions
                     </Link>
                 </Button>
             </div>
@@ -129,8 +129,8 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                         {/* Main Content (8 cols) */}
                         <div className="lg:col-span-8 p-3 sm:p-4 lg:p-5 space-y-4 sm:space-y-5">
                             <div className="space-y-2 sm:space-y-3">
-                                <div className="flex items-center gap-2 text-label font-semibold text-muted-foreground tracking-widest opacity-60 capitalize">
-                                    <FileText className="w-3.5 h-3.5" /> Abstract overview
+                                <div className="flex items-center gap-2 text-label font-semibold text-muted-foreground tracking-wider uppercase">
+                                    <FileText className="w-3.5 h-3.5" /> Abstract
                                 </div>
                                 <div className="p-3 sm:p-4 bg-muted/5 rounded-xl border border-border/30">
                                     <p className="text-foreground leading-relaxed text-justify font-medium selection:bg-primary/20">
@@ -149,8 +149,8 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
 
                             {submission.pdfUrl && (
                                 <div className="space-y-3 sm:space-y-4 pt-4 border-t border-border/30">
-                                    <div className="flex items-center gap-2 text-label font-semibold text-muted-foreground tracking-widest opacity-60 capitalize">
-                                        <Shield className="w-4 h-4" /> Secure manuscript preview
+                                    <div className="flex items-center gap-2 text-label font-semibold text-muted-foreground tracking-wider uppercase">
+                                        <Shield className="w-4 h-4" /> Manuscript Preview
                                     </div>
                                     <div className="rounded-2xl border border-border/50 overflow-hidden shadow-vip-hover h-[60vh] sm:h-[75vh] lg:h-screen min-h-[420px] bg-muted/10 relative group">
                                         <PdfViewer
@@ -163,37 +163,59 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                             )}
 
                             {submission.status !== 'submitted' && (
-                                <div className="space-y-6 pt-4 border-t border-border/30">
+                                <div className="space-y-3 pt-4 border-t border-border/30">
                                     <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-2 2xl:gap-4">
-                                            <MessageSquare className="w-3.5 h-3.5 2xl:w-5 2xl:h-5 text-primary/40" />
-                                            <span className="text-label font-semibold text-muted-foreground tracking-widest opacity-60 capitalize">Reviewer intelligence</span>
+                                        <div className="flex items-center gap-2">
+                                            <MessageSquare className="w-3.5 h-3.5 text-primary/60" />
+                                            <span className="text-label font-semibold text-muted-foreground tracking-wider uppercase">Peer Reviews</span>
                                         </div>
                                     </div>
-                                    <div className="grid grid-cols-1 gap-4">
-                                        {submission.allReviews && submission.allReviews.filter((r: ReviewWithReviewer) => r.status === 'completed').length === 0 ? (
-                                            <div className="p-6 sm:p-12 2xl:p-20 text-center bg-muted/10 rounded-xl 2xl:rounded-3xl border border-dashed border-border/50 flex flex-col items-center gap-3 sm:gap-4 2xl:gap-8">
-                                                <History className="w-8 h-8 2xl:w-14 2xl:h-14 text-muted-foreground/10" />
-                                                <p className="text-label font-semibold text-muted-foreground tracking-widest">Awaiting technical evaluation from assigned reviewers</p>
-                                            </div>
-                                        ) : (
-                                            submission.allReviews && submission.allReviews
-                                                .filter((r: ReviewWithReviewer) => r.status === 'completed')
-                                                .map((r, i) => (
-                                                    <Card key={r.id} className="border-border/50 shadow-none bg-muted/5 overflow-hidden 2xl:rounded-3xl">
-                                                        <CardHeader className="p-3.5 sm:p-4 2xl:p-8 bg-muted/20 border-b border-border/30 flex flex-row items-center justify-between">
-                                                            <div className="flex items-center gap-2 2xl:gap-4">
-                                                                <Badge variant="outline" className="h-5 px-2 text-xs font-semibold bg-background border-border text-primary uppercase">Technical Reviewer {i + 1}</Badge>
-                                                                <span className="text-label font-semibold text-muted-foreground tracking-widest opacity-60">{r.reviewer?.profile?.fullName || "Assigned Reviewer"}</span>
+                                    <div className="grid grid-cols-1 gap-3">
+                                        {(() => {
+                                            const completedReviews = (submission.allReviews ?? []).filter(
+                                                (r: ReviewWithReviewer) => r.status === 'completed'
+                                            );
+                                            if (completedReviews.length === 0) {
+                                                return (
+                                                    <div className="p-6 text-center bg-muted/10 rounded-xl border border-dashed border-border/60 flex flex-col items-center gap-2">
+                                                        <History className="w-7 h-7 text-muted-foreground/30" />
+                                                        <p className="text-caption font-medium text-muted-foreground">Awaiting peer reviews</p>
+                                                    </div>
+                                                );
+                                            }
+                                            const reviewerNumberById = new Map<string, number>();
+                                            let nextReviewerNum = 1;
+                                            return completedReviews.map((r) => {
+                                                const key = r.reviewerId || String(r.id);
+                                                if (!reviewerNumberById.has(key)) {
+                                                    reviewerNumberById.set(key, nextReviewerNum++);
+                                                }
+                                                const reviewerNum = reviewerNumberById.get(key)!;
+                                                return (
+                                                    <Card key={r.id} className="border-border/60 shadow-none bg-muted/5 overflow-hidden py-0 gap-0">
+                                                        <CardHeader className="p-3 sm:p-3.5 bg-muted/20 border-b border-border/40 flex flex-row items-center justify-between">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <Badge variant="outline" className="h-5 px-2 text-xs font-semibold bg-background border-border text-primary">
+                                                                    Reviewer {reviewerNum}
+                                                                </Badge>
+                                                                <Badge variant="outline" className="h-5 px-2 text-badge font-medium border-border/60">
+                                                                    Round {r.reviewRound || 1}
+                                                                </Badge>
+                                                                <span className="text-caption font-medium text-muted-foreground">
+                                                                    {r.reviewer?.profile?.fullName || "Assigned Reviewer"}
+                                                                </span>
                                                             </div>
-                                                            <CheckCircle className="w-4 h-4 2xl:w-7 2xl:h-7 text-emerald-500" />
+                                                            <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
                                                         </CardHeader>
-                                                        <CardContent className="p-3.5 sm:p-4 2xl:p-8">
-                                                            <p className="text-caption text-muted-foreground font-medium leading-relaxed whitespace-pre-wrap">&quot;{r.review?.commentsToAuthor || "Feedback in progress..."}&quot;</p>
+                                                        <CardContent className="p-3 sm:p-3.5">
+                                                            <p className="text-caption text-foreground/85 leading-relaxed whitespace-pre-wrap">
+                                                                &quot;{r.review?.commentsToAuthor || "No comments provided."}&quot;
+                                                            </p>
                                                         </CardContent>
                                                     </Card>
-                                                ))
-                                        )}
+                                                );
+                                            });
+                                        })()}
                                     </div>
                                 </div>
                             )}
@@ -205,9 +227,9 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                         </div>
 
                         {/* Sidebar (4 cols) */}
-                        <div className="lg:col-span-4 p-3.5 sm:p-6 lg:p-8 bg-muted/20 space-y-6 sm:space-y-10">
-                            <div className="space-y-3 sm:space-y-4 2xl:space-y-6">
-                                <h3 className="font-semibold text-muted-foreground tracking-[0.2em] opacity-60 uppercase text-xs sm:text-sm">Author Credentials</h3>
+                        <div className="lg:col-span-4 p-3.5 sm:p-4 lg:p-5 bg-muted/20 space-y-5">
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-muted-foreground tracking-wider uppercase text-xs">Author Details</h3>
                                 <Card className="border-border/50 shadow-sm bg-background 2xl:rounded-3xl">
                                     <CardContent className="p-3.5 sm:p-5 space-y-3 sm:space-y-4 2xl:space-y-8">
                                         <div className="flex items-start gap-3 2xl:gap-6">
@@ -237,10 +259,10 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
 
                                 {submission.coAuthors && submission.coAuthors.length > 0 && (
                                     <div className="space-y-3 pt-2">
-                                        <h4 className="font-semibold text-muted-foreground tracking-[0.2em] opacity-60 uppercase">Collaborating Authors</h4>
+                                        <h4 className="font-semibold text-muted-foreground tracking-wider uppercase text-xs">Co-Authors</h4>
                                         <div className="space-y-2">
                                             {submission.coAuthors.filter((a) => !a.isCorresponding).map((author, idx: number) => (
-                                                <div key={idx} className="p-3 bg-white border border-border/50 rounded-xl space-y-1 shadow-sm">
+                                                <div key={idx} className="p-3 bg-card border border-border/60 rounded-lg space-y-0.5">
                                                     <div className="flex items-center justify-between">
                                                         <p className="font-semibold text-label text-foreground tracking-wider">{author.name}</p>
                                                         <span className="text-label font-semibold text-primary/30 uppercase tracking-wider">CO-AUTH {idx + 1}</span>
@@ -328,8 +350,8 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
 
                             <Separator className="bg-border/50" />
 
-                            <div className="space-y-4">
-                                <h3 className="font-semibold text-muted-foreground tracking-[0.2em] opacity-60">Decision Pipeline</h3>
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-muted-foreground tracking-wider uppercase text-xs">Editorial Decision</h3>
                                 <div className="space-y-3">
                                     {submission.status === 'submitted' && (
                                         <div className="space-y-3">
