@@ -102,7 +102,7 @@ export async function submitPayPalPaymentReference(
             }
         }
 
-        if (!session?.user && input.token) {
+        if (!isAuthorized && input.token) {
             if (await verifyPaymentToken(subRecord.paperId, subRecord.authorEmail, input.token)) {
                 isAuthorized = true;
             }

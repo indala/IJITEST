@@ -49,7 +49,7 @@ export async function createRazorpayOrder(
             )
         );
 
-        if (!session?.user && token) {
+        if (!isAuthorized && token) {
             isAuthorized = await verifyPaymentToken(subRecord.paperId, subRecord.authorEmail, token);
         }
 
