@@ -24,9 +24,9 @@ export function canManageFinance(role: string): boolean {
     return role === "admin";
 }
 
-/** Authors may operate only the payment workflow for their own submission. */
-export function canAccessOwnPayment(role: string, userId: string, correspondingAuthorId: string): boolean {
-    return role === "author" && userId === correspondingAuthorId;
+/** Any user may operate the payment workflow for their own submission as corresponding author. */
+export function canAccessOwnPayment(_role: string, userId: string, correspondingAuthorId: string): boolean {
+    return Boolean(userId) && userId === correspondingAuthorId;
 }
 
 /** A tax receipt is issued only for money received, never for a waiver. */

@@ -115,8 +115,9 @@ test("editors may access editorial files but not payment evidence", () => {
 test("payment access is limited to admins and the corresponding author", () => {
     assert.equal(canAccessOwnPayment("author", "author-1", "author-1"), true);
     assert.equal(canAccessOwnPayment("author", "author-2", "author-1"), false);
-    assert.equal(canAccessOwnPayment("editor", "author-1", "author-1"), false);
-    assert.equal(canAccessOwnPayment("reviewer", "author-1", "author-1"), false);
+    assert.equal(canAccessOwnPayment("editor", "author-1", "author-1"), true);
+    assert.equal(canAccessOwnPayment("reviewer", "author-1", "author-1"), true);
+    assert.equal(canAccessOwnPayment("reviewer", "reviewer-2", "author-1"), false);
     assert.equal(canAccessOwnPayment("admin", "admin-1", "author-1"), false);
 });
 
