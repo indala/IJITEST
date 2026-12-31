@@ -13,7 +13,7 @@ import { type ActionResponse, serverError, actionSuccess } from "@/lib/action-re
 import { getServerSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/auth/guards";
 import { sendEmailWithRetry, emailTemplates } from "@/lib/mail";
-import { generatePaymentToken, registerPaymentToken, verifyPaymentToken } from "@/lib/payment-token";
+import { generatePaymentToken, issueEmailPaymentToken, registerPaymentToken, verifyPaymentToken } from "@/lib/payment-token";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { escapeHtml } from "@/lib/email-layout";
 import {
@@ -271,6 +271,7 @@ export async function initializePayment(submissionId: number, amount: number, cu
         let paymentUrl = '';
         let emailSent = false;
         if (sub.authorEmail) {
+            const paymentToken = await issueEmailPaymentToken(sub.paperId, sub.authorEmail);
             const emailData = await emailTemplates.paymentRequestReminder(
                 sub.authorName || 'Author',
                 sub.title || 'Manuscript',
@@ -278,7 +279,8 @@ export async function initializePayment(submissionId: number, amount: number, cu
                 amount,
                 currency,
                 sub.authorEmail,
-                isResend
+                isResend,
+                paymentToken
             );
             paymentUrl = emailData.paymentUrl;
 
@@ -365,6 +367,7 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
             return { success: false, error: `Payment is already ${payment.status}. Cannot resend a request for a settled fee.` };
         }
 
+        const paymentToken = await issueEmailPaymentToken(payment.paperId, payment.authorEmail);
         const emailData = await emailTemplates.paymentRequestReminder(
             payment.authorName || 'Author',
             payment.title || 'Manuscript',
@@ -372,7 +375,8 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
             payment.amount,
             payment.currency,
             payment.authorEmail,
-            true // isResend
+            true, // isResend
+            paymentToken
         );
 
         const delivery = await sendEmailWithRetry({
@@ -408,14 +412,20 @@ export async function resendPaymentRequest(paymentId: number): Promise<ActionRes
     }
 }
 
-export async function getPaymentSecureLink(paperId: string, _authorEmail: string): Promise<ActionResponse<{ paymentUrl: string }>> {
+export async function getPaymentSecureLink(paperId: string, authorEmail: string): Promise<ActionResponse<{ paymentUrl: string }>> {
     try {
         const session = await getAuthorizedSession(["admin"]);
         if (!session) {
             return { success: false, error: "Unauthorized" };
         }
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
+        const cleanPaperId = normalizePaperId(paperId);
+        const cleanEmail = normalizeTrackingEmail(authorEmail);
+        if (!cleanPaperId || !cleanEmail) {
+            return { success: false, error: "Manuscript ID and author email are required." };
+        }
+        const paymentToken = await issueEmailPaymentToken(cleanPaperId, cleanEmail);
+        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(cleanPaperId)}?token=${encodeURIComponent(paymentToken)}`;
         return actionSuccess({ paymentUrl });
     } catch (error) {
         return serverError(error, "generate secure payment link");
@@ -814,7 +824,7 @@ export async function getPaymentPageContext(
                     canAccessOwnPayment(session.user.role, session.user.id, sub.correspondingAuthorId)),
         );
         const isTokenAuthorized = Boolean(
-            !session?.user && token && await verifyPaymentToken(sub.paperId, sub.authorEmail, token),
+            !isSessionAuthorized && token && await verifyPaymentToken(sub.paperId, sub.authorEmail, token),
         );
 
         if (!isSessionAuthorized && !isTokenAuthorized) {

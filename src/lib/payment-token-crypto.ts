@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
-const PAYMENT_TOKEN_TTL_SECONDS = 30 * 60;
+const DEFAULT_PAYMENT_TOKEN_TTL_SECONDS = 30 * 60;
+export const EMAIL_PAYMENT_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 function getPaymentTokenSecret(): string {
     const secret = process.env["PAYMENT_TOKEN_SECRET"];
@@ -34,13 +35,21 @@ export function hashPaymentToken(token: string): string {
     return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-export function generatePaymentToken(paperId: string, email: string): string {
+export function generatePaymentToken(
+    paperId: string,
+    email: string,
+    ttlSeconds: number = DEFAULT_PAYMENT_TOKEN_TTL_SECONDS,
+): string {
     if (!paperId?.trim() || !email?.trim()) {
         throw new Error("Manuscript ID and author email are required to issue a payment token.");
     }
     const secret = getPaymentTokenSecret();
     const identity = normalizePaymentIdentity(paperId, email);
-    const expiresAt = Math.floor(Date.now() / 1000) + PAYMENT_TOKEN_TTL_SECONDS;
+    const boundedTtl = Math.min(
+        EMAIL_PAYMENT_TOKEN_TTL_SECONDS,
+        Math.max(1, Math.floor(ttlSeconds)),
+    );
+    const expiresAt = Math.floor(Date.now() / 1000) + boundedTtl;
     const nonce = crypto.randomBytes(16).toString("base64url");
     const payload = tokenPayload(identity.paperId, identity.email, expiresAt, nonce);
     const signature = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
@@ -65,7 +74,7 @@ export function parsePaymentToken(paperId: string, email: string, token: string)
 
     const expiresAtSeconds = Number(expiresAtText);
     const now = Math.floor(Date.now() / 1000);
-    if (!Number.isSafeInteger(expiresAtSeconds) || expiresAtSeconds <= now || expiresAtSeconds > now + PAYMENT_TOKEN_TTL_SECONDS) return null;
+    if (!Number.isSafeInteger(expiresAtSeconds) || expiresAtSeconds <= now || expiresAtSeconds > now + EMAIL_PAYMENT_TOKEN_TTL_SECONDS) return null;
 
     try {
         const identity = normalizePaymentIdentity(paperId, email);
