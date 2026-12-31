@@ -3,12 +3,25 @@ import { and, eq, gt, like, lt } from "drizzle-orm";
 import { authVerifications } from "@/db/schema";
 import { db } from "@/lib/db";
 import {
+    EMAIL_PAYMENT_TOKEN_TTL_SECONDS,
+    generatePaymentToken,
     getPaymentTokenIdentityPrefix,
     hashPaymentToken,
     parsePaymentToken,
 } from "@/lib/payment-token-crypto";
 
-export { generatePaymentToken, verifyPaymentTokenSignature } from "@/lib/payment-token-crypto";
+export {
+    EMAIL_PAYMENT_TOKEN_TTL_SECONDS,
+    generatePaymentToken,
+    verifyPaymentTokenSignature,
+} from "@/lib/payment-token-crypto";
+
+/** Issue and persist a 7-day payment token for direct email payment links. */
+export async function issueEmailPaymentToken(paperId: string, email: string): Promise<string> {
+    const token = generatePaymentToken(paperId, email, EMAIL_PAYMENT_TOKEN_TTL_SECONDS);
+    await registerPaymentToken(paperId, email, token);
+    return token;
+}
 
 /** Persist token digest in the existing Better Auth verification table. */
 export async function registerPaymentToken(paperId: string, email: string, token: string): Promise<void> {

@@ -138,11 +138,13 @@ export const emailTemplates = {
         }, setupUrl ? { text: 'Activate Author Account', url: setupUrl } : { text: 'Track Manuscript Status', url: `${baseUrl}/track` });
     },
 
-    statusUpdate: async (authorName: string, paperTitle: string, status: string, paperId: string, isFree: boolean = false, _authorEmail?: string) => {
+    statusUpdate: async (authorName: string, paperTitle: string, status: string, paperId: string, isFree: boolean = false, _authorEmail?: string, paymentToken?: string) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
         const isAccepted = status === 'accepted';
         const key = isAccepted ? "DECISION_ACCEPT" : status === 'rejected' ? "DECISION_REJECT" : "SUBMISSION_ACK";
-        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
+        const paymentUrl = paymentToken
+            ? `${baseUrl}/payment/${encodeURIComponent(paperId)}?token=${encodeURIComponent(paymentToken)}`
+            : `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         return getCompiledEmailTemplate(key, {
             authorName,
             paperTitle,
@@ -499,10 +501,13 @@ export const emailTemplates = {
         amount: string | number,
         currency: string,
         _authorEmail: string,
-        isResend: boolean = false
+        isResend: boolean = false,
+        paymentToken?: string
     ) => {
         const baseUrl = process.env["NEXT_PUBLIC_APP_URL"] || 'https://ijitest.org';
-        const paymentUrl = `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
+        const paymentUrl = paymentToken
+            ? `${baseUrl}/payment/${encodeURIComponent(paperId)}?token=${encodeURIComponent(paymentToken)}`
+            : `${baseUrl}/payment/${encodeURIComponent(paperId)}`;
         const safePaymentHref = sanitizeEmailHref(paymentUrl);
         const currencySymbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : `${currency} `);
         const formattedAmount = `${currencySymbol}${amount}`;

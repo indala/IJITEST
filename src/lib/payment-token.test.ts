@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generatePaymentToken, verifyPaymentTokenSignature } from "./payment-token-crypto";
+import {
+    EMAIL_PAYMENT_TOKEN_TTL_SECONDS,
+    generatePaymentToken,
+    verifyPaymentTokenSignature,
+} from "./payment-token-crypto";
 
 const SECRET = "test-payment-token-secret-32-bytes-minimum";
 
@@ -57,6 +61,26 @@ test("payment token expires after its configured lifetime", () => {
         const token = generatePaymentToken("IJITEST-2026-001", "author@example.com");
         assert.equal(verifyPaymentTokenSignature("IJITEST-2026-001", "author@example.com", token), true);
         now += 31 * 60 * 1000;
+        assert.equal(verifyPaymentTokenSignature("IJITEST-2026-001", "author@example.com", token), false);
+    } finally {
+        Date.now = originalNow;
+        if (previousSecret === undefined) delete process.env["PAYMENT_TOKEN_SECRET"];
+        else process.env["PAYMENT_TOKEN_SECRET"] = previousSecret;
+    }
+});
+
+test("email payment token remains valid for 7 days and expires after", () => {
+    const previousSecret = process.env["PAYMENT_TOKEN_SECRET"];
+    const originalNow = Date.now;
+    process.env["PAYMENT_TOKEN_SECRET"] = SECRET;
+    let now = 1_900_000_000_000;
+    Date.now = () => now;
+    try {
+        const token = generatePaymentToken("IJITEST-2026-001", "author@example.com", EMAIL_PAYMENT_TOKEN_TTL_SECONDS);
+        assert.equal(verifyPaymentTokenSignature("IJITEST-2026-001", "author@example.com", token), true);
+        now += 3 * 24 * 60 * 60 * 1000;
+        assert.equal(verifyPaymentTokenSignature("IJITEST-2026-001", "author@example.com", token), true);
+        now += 5 * 24 * 60 * 60 * 1000;
         assert.equal(verifyPaymentTokenSignature("IJITEST-2026-001", "author@example.com", token), false);
     } finally {
         Date.now = originalNow;
