@@ -64,8 +64,13 @@ export default async function proxy(req: NextRequest) {
       return NextResponse.redirect(getExternalUrl("/login", req));
     }
 
-    // Redirect authenticated users away from /login
-    if (path === "/login" && user) {
+    // Redirect authenticated users away from /login on full document requests;
+    // RSC navigations are handled by LoginPage's redirect() to avoid RSC fetch errors.
+    const isRscOrPrefetch = req.nextUrl.searchParams.has("_rsc")
+      || req.headers.get("rsc") !== null
+      || req.headers.get("x-next-rsc") !== null
+      || req.headers.get("next-router-prefetch") !== null;
+    if (path === "/login" && user && !isRscOrPrefetch) {
       const role = user.role || 'reviewer';
       return NextResponse.redirect(getExternalUrl(`/${role}`, req));
     }

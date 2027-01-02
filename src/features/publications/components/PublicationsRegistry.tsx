@@ -471,7 +471,7 @@ export function PublicationsRegistry({ role }: PublicationsRegistryProps) {
                                                                                     {doi && (
                                                                                         <>
                                                                                             <span>•</span>
-                                                                                            <span className="font-mono text-meta text-primary/80 truncate max-w-[220px]">{doi}</span>
+                                                                                            <span className="font-mono text-meta text-primary/80 truncate max-w-55">{doi}</span>
                                                                                         </>
                                                                                     )}
                                                                                 </div>

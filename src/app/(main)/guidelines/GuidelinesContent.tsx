@@ -109,7 +109,7 @@ export default function GuidelinesContent({ settings }: GuidelinesContentProps) 
                                     <td className="py-3 px-4 text-center text-emerald-700 font-bold font-mono">$0 (Free / Nil)</td>
                                     <td className="py-3 px-4 text-muted-foreground text-body-sm">No fee for desk review or referee handling</td>
                                 </tr>
-                                <tr className="bg-primary/[0.02] hover:bg-primary/[0.05] transition-colors">
+                                <tr className="bg-primary/2 hover:bg-primary/5 transition-colors">
                                     <td className="py-3 px-4 font-bold text-primary">Article Processing Charge (APC)</td>
                                     <td className="py-3 px-4 text-center font-bold text-secondary font-mono">
                                         {settings['apcInr'] === '0' ? '₹0 (100% Waiver)' : settings['apcInr'] ? `INR ₹${settings['apcInr']}` : '₹0 (Full Waiver)'}

@@ -28,7 +28,7 @@ export default function HomeCarousel() {
     }, [nextSlide]);
 
     return (
-        <section className="relative h-[220px] sm:h-[260px] lg:h-[300px] xl:h-[340px] 2xl:h-[400px] bg-slate-950 overflow-hidden">
+        <section className="relative h-55 sm:h-65 lg:h-75 xl:h-85 2xl:h-100 bg-slate-950 overflow-hidden">
             {/* Background Images Layer */}
             <div className="absolute inset-0">
                 {slides.map((slide, index) => (
@@ -50,7 +50,7 @@ export default function HomeCarousel() {
                             alt={`Journal Hero Slide ${index + 1}`}
                             fill
                             sizes="100vw"
-                            priority={index === 0}
+                            preload={index === 0}
                             loading={index === 0 ? "eager" : "lazy"}
                             fetchPriority={index === 0 ? "high" : "low"}
                             className="object-cover object-center opacity-40"

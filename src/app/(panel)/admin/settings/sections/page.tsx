@@ -160,7 +160,7 @@ export default function AdminSectionsPage() {
         setIsDialogOpen(true);
     };
 
-    const handleSave = async (e: React.FormEvent) => {
+    const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!formState.title.trim()) {
             toast.error("Section title is required");

@@ -90,7 +90,7 @@ export function ManageMessagesContent() {
             </section>
 
             {/* Right: Message Detail Detail (Desktop/Large) */}
-            <section className="hidden lg:block w-[360px] xl:w-[400px] 2xl:w-[480px] shrink-0 bg-card rounded-2xl border border-border shadow-sm overflow-hidden relative">
+            <section className="hidden lg:block w-90 xl:w-100 2xl:w-120 shrink-0 bg-card rounded-2xl border border-border shadow-sm overflow-hidden relative">
                 <MessageDetail 
                     message={liveSelectedMessage}
                 />

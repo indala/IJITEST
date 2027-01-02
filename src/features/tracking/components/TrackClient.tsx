@@ -4,8 +4,9 @@ import { useState, useEffect, useRef, useActionState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSettingsContext } from '@/components/providers/SettingsContext';
 import { requestTrackingVerification, trackManuscript } from '@/actions/track';
+import { authClient } from '@/lib/auth-client';
 import type { ActionResponse, TrackedManuscript } from "@/db/contracts";
-import type { Submission, User as DBUser } from "@/db/models";
+import type { Submission } from "@/db/models";
 import type { JournalSettings } from "@/db/protocols";
 import { TrackSearchForm } from './TrackSearchForm';
 import { TrackedManuscriptCard } from './TrackedManuscriptCard';
@@ -18,10 +19,22 @@ interface TrackClientProps {
 export default function TrackClient({ journalShortName }: TrackClientProps) {
     const settings = useSettingsContext();
     const searchParams = useSearchParams();
+    const { data: clientSession } = authClient.useSession();
+
+    const sessionUser = clientSession?.user;
+    const sessionRole = sessionUser?.role;
+    const sessionEmail = sessionUser?.email?.trim() || '';
+    const isStaff = sessionRole === 'admin' || sessionRole === 'editor';
+    const isSignedInAuthor = sessionRole === 'author' && Boolean(sessionEmail);
+
     const [paperIdInput, setPaperIdInput] = useState<Submission['paperId']>(searchParams.get('id') || '');
-    const [emailInput, setEmailInput] = useState<DBUser['email']>('');
+    const [emailOverride, setEmailOverride] = useState<string | null>(null);
     const [codeInput, setCodeInput] = useState<string>('');
     const [codeSent, setCodeSent] = useState<boolean>(false);
+
+    const emailInput = isStaff ? '' : (emailOverride ?? (isSignedInAuthor ? sessionEmail : ''));
+    const usingOwnAuthorSession = isSignedInAuthor && emailInput.trim().toLowerCase() === sessionEmail.toLowerCase();
+    const skipVerification = isStaff || usingOwnAuthorSession;
 
     const [localState, setLocalState] = useState<ActionResponse<{ manuscript: TrackedManuscript }> | null>(null);
 
@@ -31,7 +44,7 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
             formData: FormData
         ): Promise<ActionResponse<{ manuscript: TrackedManuscript }> | null> => {
             const paperId = (formData.get('paperId') as string) || '';
-            const email = (formData.get('email') as string) || '';
+            const email = ((formData.get('email') as string) ?? emailInput) || '';
             const verificationCode = (formData.get('verificationCode') as string) || '';
 
             if (!paperId.trim()) {
@@ -39,13 +52,19 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
                 setLocalState(err);
                 return err;
             }
-            if (!email.trim()) {
+            if (!isStaff && !email.trim()) {
                 const err: ActionResponse<{ manuscript: TrackedManuscript }> = { success: false, error: "Email Address is required." };
                 setLocalState(err);
                 return err;
             }
 
             setLocalState(null);
+
+            if (skipVerification) {
+                const result = await trackManuscript(paperId.trim(), isStaff ? '' : email.trim());
+                setLocalState(result);
+                return result;
+            }
 
             if (!codeSent) {
                 const reqRes = await requestTrackingVerification(paperId.trim(), email.trim());
@@ -99,6 +118,9 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
                 emailInput={emailInput}
                 codeInput={codeInput}
                 codeSent={codeSent}
+                isStaff={isStaff}
+                skipVerification={skipVerification}
+                sessionRole={sessionRole}
                 onPaperIdChange={(val) => {
                     setPaperIdInput(val);
                     setCodeSent(false);
@@ -106,7 +128,7 @@ export default function TrackClient({ journalShortName }: TrackClientProps) {
                     setLocalState(null);
                 }}
                 onEmailChange={(val) => {
-                    setEmailInput(val);
+                    setEmailOverride(val);
                     setCodeSent(false);
                     setCodeInput('');
                     setLocalState(null);

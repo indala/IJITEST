@@ -2,8 +2,7 @@
 
 // Login Client Component for authentication form and submission.
 
-import { useState, useActionState } from 'react';
-import { useFormStatus } from 'react-dom';
+import { useState, type SubmitEvent } from 'react';
 import { Lock, Mail, Eye, EyeOff, ShieldCheck, Loader2, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
@@ -18,34 +17,48 @@ export default function LoginClient({ journalName }: { journalName?: string }) {
     
     const [showPassword, setShowPassword] = useState(false);
     const [email, setEmail] = useState('');
+    const [error, setError] = useState<string | null>(null);
+    const [isPending, setIsPending] = useState(false);
 
-    const [error, formAction, isPending] = useActionState(async (_prevState: string | null, formData: FormData) => {
-        const emailValue = formData.get('email') as string;
-        const password = formData.get('password') as string;
+    const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (isPending) return;
 
-        const result = await authClient.signIn.email({
-            email: emailValue,
-            password,
-        });
+        setError(null);
+        setIsPending(true);
 
-        if (result.error) {
-            return "Invalid email or password";
+        try {
+            const formData = new FormData(event.currentTarget);
+            const emailValue = (formData.get('email') as string) || '';
+            const password = (formData.get('password') as string) || '';
+
+            const result = await authClient.signIn.email({
+                email: emailValue,
+                password,
+            });
+
+            if (result.error) {
+                setError("Invalid email or password");
+                setIsPending(false);
+                return;
+            }
+
+            const { data: session } = await authClient.getSession();
+            const role = session?.user.role;
+
+            if (callbackUrl && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//')) {
+                router.replace(callbackUrl);
+            } else if (role) {
+                router.replace(`/${role}`);
+            } else {
+                setError("Unable to load your session. Please try again.");
+                setIsPending(false);
+            }
+        } catch {
+            setError("Unable to sign in right now. Please try again.");
+            setIsPending(false);
         }
-
-        const { data: session } = await authClient.getSession();
-        const role = session?.user.role;
-
-        if (callbackUrl && callbackUrl.startsWith('/')) {
-            router.push(callbackUrl);
-            router.refresh();
-        } else if (role) {
-            router.push(`/${role}`);
-            router.refresh();
-        } else {
-            router.push('/login');
-        }
-        return null;
-    }, null);
+    };
 
     return (
         <main className="min-h-screen bg-gray-50 flex items-center justify-center p-4 2xl:p-8 relative">
@@ -78,7 +91,7 @@ export default function LoginClient({ journalName }: { journalName?: string }) {
                             {error}
                         </div>
                     )}
-                    <form action={formAction} className="space-y-6 2xl:space-y-8">
+                    <form onSubmit={handleSubmit} className="space-y-6 2xl:space-y-8">
                         <div className="space-y-2 2xl:space-y-3">
                             <label htmlFor="email" className="form-label-brand font-bold text-muted-foreground uppercase tracking-widest ml-1">Email Address</label>
                             <InputGroup className="h-11 2xl:h-13 rounded-lg 2xl:rounded-xl border-border/50 bg-muted/20">
@@ -148,7 +161,7 @@ export default function LoginClient({ journalName }: { journalName?: string }) {
                             </Link>
                         </div>
 
-                        <LoginSubmitButton />
+                        <LoginSubmitButton pending={isPending} />
                     </form>
                 </div>
 
@@ -160,8 +173,7 @@ export default function LoginClient({ journalName }: { journalName?: string }) {
     );
 }
 
-function LoginSubmitButton() {
-    const { pending } = useFormStatus();
+function LoginSubmitButton({ pending }: { pending: boolean }) {
     return (
         <Button
             type="submit"

@@ -283,7 +283,7 @@ export function SubmitReviewDialog({
                                         {feedbackFile ? (
                                             <>
                                                 <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
-                                                <p className="font-medium text-emerald-600 truncate max-w-[180px]">
+                                                <p className="font-medium text-emerald-600 truncate max-w-45">
                                                     {feedbackFile.name}
                                                 </p>
                                             </>

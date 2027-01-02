@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import PageHeader from "@/components/layout/PageHeader";
 import type { Metadata } from 'next';
 import { getPublishedPapers, getPublishedIssues } from '@/actions/archives';
@@ -55,7 +56,15 @@ export async function generateMetadata({ params }: { params: Promise<{ volume: s
     };
 }
 
-export default async function VolumePage({ params }: { params: Promise<{ volume: string }> }) {
+export default function VolumePage({ params }: { params: Promise<{ volume: string }> }) {
+    return (
+        <Suspense fallback={<div className="bg-background min-h-screen pb-8 p-10 text-center text-sm text-muted-foreground animate-pulse">Loading volume...</div>}>
+            <VolumeContent params={params} />
+        </Suspense>
+    );
+}
+
+async function VolumeContent({ params }: { params: Promise<{ volume: string }> }) {
     const { volume } = await params;
     const volNumber = parseInt(volume.replace("volume", ""), 10);
 

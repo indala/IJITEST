@@ -13,11 +13,13 @@ import {
     FileText,
     CheckCircle2,
     Loader2,
-    RefreshCw
+    RefreshCw,
+    KeyRound
 } from 'lucide-react';
 import { toast } from "sonner";
 import Link from 'next/link';
 import {
+    initiateRevisionVerification,
     requestRevisionVerification,
     verifyManuscriptForRevision,
     submitPublicRevision,
@@ -28,7 +30,10 @@ export default function RevisedSubmissionForm() {
     const [paperId, setPaperId] = useState("");
     const [authorEmail, setAuthorEmail] = useState("");
     const [verificationCode, setVerificationCode] = useState("");
-    const [codeRequested, setCodeRequested] = useState(false);
+    const [codeSent, setCodeSent] = useState(false);
+    const [differentSessionEmail, setDifferentSessionEmail] = useState<string | null>(null);
+    const [verifiedViaSession, setVerifiedViaSession] = useState(false);
+    const [stepOneError, setStepOneError] = useState<string | null>(null);
     const [isRequestingCode, startRequestCodeTransition] = useTransition();
     const [isVerifying, startVerifyTransition] = useTransition();
     const [verifiedPaper, setVerifiedPaper] = useState<ManuscriptVerificationResult | null>(null);
@@ -40,27 +45,63 @@ export default function RevisedSubmissionForm() {
     const [isSubmitting, startSubmitTransition] = useTransition();
     const [submissionSuccess, setSubmissionSuccess] = useState<{ paperId: string; version: number } | null>(null);
 
-    const handleRequestCode = () => {
+    const handleResendCode = () => {
         if (!paperId.trim() || !authorEmail.trim()) {
             toast.error("Enter the Manuscript ID and corresponding author email first.");
             return;
         }
+        setStepOneError(null);
         startRequestCodeTransition(async () => {
             const res = await requestRevisionVerification(paperId, authorEmail);
             if (!res.success) {
+                setStepOneError(res.error);
                 toast.error(res.error);
                 return;
             }
-            setCodeRequested(true);
+            setCodeSent(true);
             setVerificationCode("");
-            toast.success("If the details match an eligible manuscript, a verification code has been sent to its registered email.");
+            toast.success("Verification code sent to your registered corresponding author email.");
         });
     };
 
-    const handleVerify = (e: React.FormEvent) => {
+    const handleVerify = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
-        if (!paperId.trim() || !authorEmail.trim() || !verificationCode.trim()) {
-            toast.error("Enter the Manuscript ID, corresponding author email, and email verification code.");
+        if (!paperId.trim() || !authorEmail.trim()) {
+            toast.error("Enter both Manuscript ID and corresponding author email.");
+            return;
+        }
+
+        setStepOneError(null);
+
+        // Phase 1: Server decides based on stateful session whether OTP is required.
+        if (!codeSent) {
+            startVerifyTransition(async () => {
+                const res = await initiateRevisionVerification(paperId, authorEmail);
+                if (!res.success || !res.data) {
+                    const msg = res.success ? "Verification returned no data." : res.error;
+                    setVerifiedPaper(null);
+                    setStepOneError(msg);
+                    toast.error(msg);
+                    return;
+                }
+                if (res.data.verified) {
+                    setVerifiedViaSession(true);
+                    setDifferentSessionEmail(null);
+                    setVerifiedPaper(res.data.manuscript);
+                    toast.success("Manuscript verified using your signed-in author session.");
+                } else {
+                    setVerifiedViaSession(false);
+                    setDifferentSessionEmail(res.data.differentSessionEmail ?? null);
+                    setCodeSent(true);
+                    setVerificationCode("");
+                    toast.success("Verification code sent to your registered corresponding author email.");
+                }
+            });
+            return;
+        }
+
+        if (verificationCode.trim().length !== 6) {
+            toast.error("Enter the 6-digit email verification code.");
             return;
         }
 
@@ -68,12 +109,15 @@ export default function RevisedSubmissionForm() {
             const res = await verifyManuscriptForRevision(paperId, authorEmail, verificationCode);
             if (!res.success) {
                 setVerifiedPaper(null);
+                setStepOneError(res.error);
                 toast.error(res.error);
             } else if (res.data) {
+                setVerifiedViaSession(false);
                 setVerifiedPaper(res.data);
                 toast.success("Manuscript verified for revision submission.");
             } else {
                 setVerifiedPaper(null);
+                setStepOneError("Verification returned no manuscript data.");
                 toast.error("Verification returned no manuscript data.");
             }
         });
@@ -81,15 +125,18 @@ export default function RevisedSubmissionForm() {
 
     const handleReset = () => {
         setVerifiedPaper(null);
+        setVerifiedViaSession(false);
+        setDifferentSessionEmail(null);
+        setStepOneError(null);
         setVerificationCode("");
-        setCodeRequested(false);
+        setCodeSent(false);
         setManuscriptFile(null);
         setRebuttalFile(null);
         setChangelog("");
         setSubmissionSuccess(null);
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!verifiedPaper) return;
 
@@ -101,7 +148,9 @@ export default function RevisedSubmissionForm() {
         const formData = new FormData();
         formData.append("paperId", verifiedPaper.paperId);
         formData.append("authorEmail", verifiedPaper.authorEmail);
-        formData.append("verificationCode", verificationCode);
+        if (!verifiedViaSession && verificationCode) {
+            formData.append("verificationCode", verificationCode);
+        }
         formData.append("manuscript", manuscriptFile);
         formData.append("changelog", changelog);
         if (rebuttalFile) {
@@ -112,9 +161,13 @@ export default function RevisedSubmissionForm() {
             const res = await submitPublicRevision(formData);
             if (!res.success) {
                 toast.error(res.error);
-                setVerifiedPaper(null);
-                setCodeRequested(false);
-                setVerificationCode("");
+                if (/verification|credentials|eligible|status|code/i.test(res.error)) {
+                    setVerifiedPaper(null);
+                    setVerifiedViaSession(false);
+                    setDifferentSessionEmail(null);
+                    setCodeSent(false);
+                    setVerificationCode("");
+                }
             } else if (res.data) {
                 toast.success("Revised manuscript submitted successfully!");
                 setSubmissionSuccess(res.data);
@@ -160,7 +213,7 @@ export default function RevisedSubmissionForm() {
                 <div className="space-y-1">
                     <h3 className="card-title-brand m-0">Step 1: Verify Manuscript</h3>
                     <p className="text-caption text-muted-foreground m-0">
-                        Enter the Manuscript ID and registered corresponding author email. We will send a one-time verification code to that email address.
+                        Enter your Manuscript ID and registered corresponding author email to continue.
                     </p>
                 </div>
 
@@ -175,10 +228,12 @@ export default function RevisedSubmissionForm() {
                             value={paperId}
                             onChange={(e) => {
                                 setPaperId(e.target.value);
-                                setCodeRequested(false);
+                                setCodeSent(false);
+                                setStepOneError(null);
                                 setVerificationCode("");
                             }}
-                            disabled={isVerifying || !!verifiedPaper}
+                            readOnly={codeSent && !verifiedPaper}
+                            disabled={isVerifying || isRequestingCode || !!verifiedPaper}
                             className="input-standard"
                             required
                         />
@@ -195,10 +250,12 @@ export default function RevisedSubmissionForm() {
                             value={authorEmail}
                             onChange={(e) => {
                                 setAuthorEmail(e.target.value);
-                                setCodeRequested(false);
+                                setCodeSent(false);
+                                setStepOneError(null);
                                 setVerificationCode("");
                             }}
-                            disabled={isVerifying || !!verifiedPaper}
+                            readOnly={codeSent && !verifiedPaper}
+                            disabled={isVerifying || isRequestingCode || !!verifiedPaper}
                             className="input-standard"
                             required
                         />
@@ -207,41 +264,89 @@ export default function RevisedSubmissionForm() {
 
                 {!verifiedPaper ? (
                     <div className="space-y-3">
-                        <div className="flex flex-col sm:flex-row gap-2">
-                            <div className="flex-1 space-y-1.5">
-                                <Label htmlFor="rev-verification-code" className="form-label-brand">Email Verification Code</Label>
-                                <Input
-                                    id="rev-verification-code"
-                                    inputMode="numeric"
-                                    autoComplete="one-time-code"
-                                    maxLength={6}
-                                    placeholder="6-digit code"
-                                    value={verificationCode}
-                                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                                    disabled={!codeRequested || isVerifying}
-                                    className="input-standard"
-                                />
+                        {codeSent && (
+                            <div className="space-y-2 p-3.5 rounded-lg bg-muted/30 border border-border/60">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label htmlFor="rev-verification-code" className="form-label-brand">
+                                        Email Verification Code
+                                    </Label>
+                                    <div className="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={handleResendCode}
+                                            disabled={isRequestingCode || isVerifying}
+                                            className="text-caption text-secondary hover:underline cursor-pointer disabled:opacity-50"
+                                        >
+                                            {isRequestingCode ? "Sending…" : "Resend code"}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCodeSent(false);
+                                                setDifferentSessionEmail(null);
+                                                setVerificationCode("");
+                                            }}
+                                            disabled={isRequestingCode || isVerifying}
+                                            className="text-caption text-muted-foreground hover:text-foreground hover:underline cursor-pointer disabled:opacity-50"
+                                        >
+                                            Change details
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="relative">
+                                    <Input
+                                        id="rev-verification-code"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        autoFocus
+                                        maxLength={6}
+                                        placeholder="Enter 6-digit code sent to your email"
+                                        value={verificationCode}
+                                        onChange={(e) => {
+                                            setStepOneError(null);
+                                            setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                                        }}
+                                        disabled={isVerifying || isRequestingCode}
+                                        className="input-standard pr-9 font-mono tracking-widest"
+                                        required
+                                    />
+                                    <KeyRound className="w-4 h-4 text-muted-foreground/50 absolute right-3 top-1/2 -translate-y-1/2" />
+                                </div>
+                                <p className="text-caption text-muted-foreground m-0">
+                                    {differentSessionEmail
+                                        ? `Signed in as ${differentSessionEmail}, which does not match this author email — email verification is required. `
+                                        : ""}
+                                    A 6-digit verification code has been sent to {authorEmail.trim()} (valid for 15 minutes).
+                                </p>
                             </div>
-                            <Button type="button" variant="outline" onClick={handleRequestCode} disabled={isRequestingCode || isVerifying}>
-                                {isRequestingCode ? "Sending…" : codeRequested ? "Resend Code" : "Send Verification Code"}
-                            </Button>
-                        </div>
-                        <Button
-                        type="submit"
-                        disabled={isVerifying || isRequestingCode || !codeRequested || verificationCode.length !== 6}
-                        className="btn-primary cursor-pointer w-full sm:w-auto"
-                    >
-                        {isVerifying ? (
-                            <span className="flex items-center gap-2">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Verifying Manuscript…
-                            </span>
-                        ) : (
-                            <span className="flex items-center gap-2">
-                                <Search className="w-4 h-4" />
-                                Verify Manuscript
-                            </span>
                         )}
+                        {stepOneError && (
+                            <p role="alert" className="text-caption text-destructive bg-destructive/10 border border-destructive/30 rounded-lg px-3 py-2 mt-0 mb-3">
+                                {stepOneError}
+                            </p>
+                        )}
+                        <Button
+                            type="submit"
+                            disabled={
+                                isVerifying ||
+                                isRequestingCode ||
+                                !paperId.trim() ||
+                                !authorEmail.trim() ||
+                                (codeSent && verificationCode.length !== 6)
+                            }
+                            className="btn-primary cursor-pointer w-full sm:w-auto"
+                        >
+                            {isVerifying || isRequestingCode ? (
+                                <span className="flex items-center gap-2">
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    {isRequestingCode ? "Sending Code…" : "Verifying Manuscript…"}
+                                </span>
+                            ) : (
+                                <span className="flex items-center gap-2">
+                                    <Search className="w-4 h-4" />
+                                    {codeSent ? "Verify & Continue" : "Verify Manuscript"}
+                                </span>
+                            )}
                         </Button>
                     </div>
                 ) : (

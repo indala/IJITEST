@@ -168,7 +168,7 @@ export default async function AuthorSubmissionDetailsPage({ params }: { params: 
                                                                         <Download className="w-4 h-4" />
                                                                     </div>
                                                                     <div className="min-w-0">
-                                                                        <p className="text-xs font-bold text-foreground truncate max-w-[200px] sm:max-w-md">
+                                                                        <p className="text-xs font-bold text-foreground truncate max-w-50 sm:max-w-md">
                                                                             {file.originalName || "Reviewer_Annotated_Comments.pdf"}
                                                                         </p>
                                                                         <p className="text-[11px] text-muted-foreground font-mono">
@@ -291,7 +291,7 @@ export default async function AuthorSubmissionDetailsPage({ params }: { params: 
                                             <Download className="w-4 h-4" />
                                         </div>
                                         <div>
-                                            <p className="font-black text-foreground/80 truncate max-w-[120px]">{file.originalName}</p>
+                                            <p className="font-black text-foreground/80 truncate max-w-30">{file.originalName}</p>
                                             <p className="text-label font-bold text-muted-foreground uppercase tracking-widest">{file.fileType.replace('_', ' ')}</p>
                                         </div>
                                     </div>
@@ -396,7 +396,7 @@ export default async function AuthorSubmissionDetailsPage({ params }: { params: 
                                 {sub.payment.transactionId && (
                                     <div className="flex justify-between items-center text-body-sm">
                                         <span className="text-primary/50 font-bold uppercase tracking-wider">Transaction ID</span>
-                                        <span className="font-mono text-meta text-primary/60 truncate max-w-[150px]">{sub.payment.transactionId}</span>
+                                        <span className="font-mono text-meta text-primary/60 truncate max-w-37.5">{sub.payment.transactionId}</span>
                                     </div>
                                 )}
                                 {['paid', 'verified'].includes(sub.payment.status) ? (

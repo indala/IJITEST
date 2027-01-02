@@ -129,7 +129,7 @@ export default function AboutClient({ settings }: AboutClientProps) {
             {/* Technical Specifications */}
             <section className="bg-muted/10 p-4 sm:p-5 rounded-xl border border-border/70 relative overflow-hidden">
                 <h2 className="mb-3 flex items-center gap-2 m-0">
-                    <span className="w-4 h-[2px] bg-primary" /> Technical Details
+                    <span className="w-4 h-0.5 bg-primary" /> Technical Details
                 </h2>
                 <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2">
                     {[

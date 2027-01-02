@@ -1,4 +1,4 @@
-import { Search, ShieldAlert, FileText, User, ArrowRight, Loader2, KeyRound } from 'lucide-react';
+import { Search, ShieldAlert, ShieldCheck, FileText, User, ArrowRight, Loader2, KeyRound } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,9 @@ interface TrackSearchFormProps {
     emailInput: DBUser['email'];
     codeInput: string;
     codeSent: boolean;
+    isStaff?: boolean;
+    skipVerification?: boolean;
+    sessionRole?: string | undefined;
     onPaperIdChange: (val: Submission['paperId']) => void;
     onEmailChange: (val: DBUser['email']) => void;
     onCodeChange: (val: string) => void;
@@ -45,6 +48,9 @@ export function TrackSearchForm({
     emailInput,
     codeInput,
     codeSent,
+    isStaff = false,
+    skipVerification = false,
+    sessionRole,
     onPaperIdChange,
     onEmailChange,
     onCodeChange,
@@ -52,6 +58,12 @@ export function TrackSearchForm({
     formAction,
     journalShortName = '',
 }: TrackSearchFormProps) {
+    const buttonLabel = skipVerification
+        ? "Track Manuscript"
+        : codeSent
+            ? "Verify & Track Manuscript"
+            : "Send Verification Code";
+
     return (
         <div className="bg-card border border-border/70 rounded-xl overflow-hidden shadow-2xs max-w-3xl mx-auto w-full group">
             <div className="bg-primary p-4 sm:p-6 text-white relative overflow-hidden">
@@ -62,7 +74,18 @@ export function TrackSearchForm({
                     <div className="text-center sm:text-left space-y-0.5">
                         <h2 className="m-0 text-white">Track Manuscript Status</h2>
                         <p className="text-white/70 m-0 flex items-center justify-center sm:justify-start gap-1.5">
-                            <ShieldAlert className="w-3.5 h-3.5 text-white/50" /> Secure Email-Verified Tracking
+                            {skipVerification ? (
+                                <>
+                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                                    {isStaff
+                                        ? `Signed in as ${sessionRole} — direct tracking enabled`
+                                        : "Signed in as author — OTP not required for your own manuscripts"}
+                                </>
+                            ) : (
+                                <>
+                                    <ShieldAlert className="w-3.5 h-3.5 text-white/50" /> Secure Email-Verified Tracking
+                                </>
+                            )}
                         </p>
                     </div>
                 </div>
@@ -70,7 +93,7 @@ export function TrackSearchForm({
 
             <div className="p-4 sm:p-6">
                 <form action={formAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-                    <div className="space-y-1.5">
+                    <div className={isStaff ? "sm:col-span-2 space-y-1.5" : "space-y-1.5"}>
                         <label htmlFor="track-paper-id" className="text-label text-muted-foreground ml-0.5">Manuscript ID</label>
                         <div className="relative">
                             <Input
@@ -79,7 +102,8 @@ export function TrackSearchForm({
                                 value={paperIdInput}
                                 onChange={(e) => onPaperIdChange(e.target.value)}
                                 required
-                                readOnly={codeSent}
+                                autoFocus={isStaff}
+                                readOnly={codeSent && !skipVerification}
                                 className="h-10 rounded-lg bg-muted/20 border-border/70 text-primary px-3 text-body-sm"
                                 placeholder={`${journalShortName}-2026-XXX`}
                             />
@@ -88,28 +112,30 @@ export function TrackSearchForm({
                             </div>
                         </div>
                     </div>
-                    <div className="space-y-1.5">
-                        <label htmlFor="track-author-email" className="text-label text-muted-foreground ml-0.5">Corresponding Author Email</label>
-                        <div className="relative">
-                            <Input
-                                id="track-author-email"
-                                type="email"
-                                name="email"
-                                value={emailInput}
-                                onChange={(e) => onEmailChange(e.target.value)}
-                                autoFocus={!!paperIdInput && !emailInput}
-                                required
-                                readOnly={codeSent}
-                                className="h-10 rounded-lg bg-muted/20 border-border/70 text-primary px-3 text-body-sm"
-                                placeholder="author@institution.edu"
-                            />
-                            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/40">
-                                <User className="w-4 h-4" />
+                    {!isStaff && (
+                        <div className="space-y-1.5">
+                            <label htmlFor="track-author-email" className="text-label text-muted-foreground ml-0.5">Corresponding Author Email</label>
+                            <div className="relative">
+                                <Input
+                                    id="track-author-email"
+                                    type="email"
+                                    name="email"
+                                    value={emailInput}
+                                    onChange={(e) => onEmailChange(e.target.value)}
+                                    autoFocus={!!paperIdInput && !emailInput}
+                                    required
+                                    readOnly={codeSent && !skipVerification}
+                                    className="h-10 rounded-lg bg-muted/20 border-border/70 text-primary px-3 text-body-sm"
+                                    placeholder="author@institution.edu"
+                                />
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/40">
+                                    <User className="w-4 h-4" />
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
-                    {codeSent && (
+                    {codeSent && !skipVerification && (
                         <div className="sm:col-span-2 space-y-2 p-3.5 rounded-lg bg-muted/30 border border-border/60">
                             <div className="flex items-center justify-between gap-2">
                                 <label htmlFor="track-verification-code" className="text-label text-primary font-semibold">
@@ -146,7 +172,7 @@ export function TrackSearchForm({
                     )}
 
                     <div className="sm:col-span-2 pt-2">
-                        <TrackButton label={codeSent ? "Verify & Track Manuscript" : "Send Verification Code"} />
+                        <TrackButton label={buttonLabel} />
                     </div>
                 </form>
             </div>

@@ -408,7 +408,7 @@ export default function SystemSettings() {
                                     defaultValue={settings.apcDescription}
                                     onBlur={(e) => handleSaveField('apcDescription', e.target.value, 'Financial Disclosure Text')}
                                     rows={3}
-                                    className="bg-white/50 border-slate-200 focus-visible:ring-emerald-500/20 font-medium text-body-sm p-4 rounded-xl resize-none min-h-[100px]"
+                                    className="bg-white/50 border-slate-200 focus-visible:ring-emerald-500/20 font-medium text-body-sm p-4 rounded-xl resize-none min-h-25"
                                 />
                             </div>
                         </CardContent>
@@ -931,7 +931,7 @@ export default function SystemSettings() {
 
             {/* 6.0 System Cache & Direct Database Synchronization */}
             <motion.div variants={itemVariants} className="pt-2">
-                <Card className="bg-gradient-to-r from-slate-50 via-emerald-50/20 to-teal-50/30 border border-emerald-200/60 shadow-sm rounded-2xl overflow-hidden">
+                <Card className="bg-linear-to-r from-slate-50 via-emerald-50/20 to-teal-50/30 border border-emerald-200/60 shadow-sm rounded-2xl overflow-hidden">
                     <CardContent className="p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
                         <div className="flex items-start gap-4">
                             <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center shrink-0 shadow-xs border border-emerald-500/20 mt-0.5">
@@ -951,7 +951,7 @@ export default function SystemSettings() {
 
             {/* 6.1 Email Templates Management Link */}
             <motion.div variants={itemVariants} className="pt-2">
-                <Card className="bg-gradient-to-r from-slate-50 to-indigo-50/30 border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <Card className="bg-linear-to-r from-slate-50 to-indigo-50/30 border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
                     <CardContent className="p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
                         <div className="flex items-center gap-4">
                             <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 shadow-xs">

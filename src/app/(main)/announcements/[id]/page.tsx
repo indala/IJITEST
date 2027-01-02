@@ -125,13 +125,13 @@ export default async function AnnouncementDetailPage({
 
                 {/* Banner image if available */}
                 {item.imageUrl && (
-                    <div className="relative w-full h-64 sm:h-80 md:h-96 2xl:h-[420px] rounded-xl overflow-hidden border border-border/70 shadow-2xs bg-muted/30">
+                    <div className="relative w-full h-64 sm:h-80 md:h-96 2xl:h-105 rounded-xl overflow-hidden border border-border/70 shadow-2xs bg-muted/30">
                         <Image
                             src={item.imageUrl}
                             alt={item.imageAltText || item.title}
                             fill
                             className="object-cover"
-                            priority
+                            preload
                             unoptimized
                         />
                     </div>
@@ -182,7 +182,7 @@ export default async function AnnouncementDetailPage({
 
                     {/* Contextual Action Banner for Call for Papers */}
                     {item.type === "call_for_papers" && (
-                        <div className="mt-8 p-5 sm:p-6 rounded-xl bg-gradient-to-br from-primary/5 via-secondary/5 to-transparent border border-primary/15 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs">
+                        <div className="mt-8 p-5 sm:p-6 rounded-xl bg-linear-to-br from-primary/5 via-secondary/5 to-transparent border border-primary/15 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs">
                             <div className="space-y-1 text-center sm:text-left">
                                 <h4 className="font-sans font-bold text-primary m-0">
                                     Ready to submit your research?

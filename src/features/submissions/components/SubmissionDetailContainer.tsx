@@ -106,7 +106,7 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                 {submission.keywords && (
                                     <div className="flex items-center gap-1.5 sm:gap-2 2xl:gap-4">
                                         <Tag className="w-3.5 h-3.5 2xl:w-6 2xl:h-6 opacity-50" />
-                                        <span className="truncate max-w-[200px] 2xl:max-w-md">{submission.keywords}</span>
+                                        <span className="truncate max-w-50 2xl:max-w-md">{submission.keywords}</span>
                                     </div>
                                 )}
                             </div>
@@ -152,7 +152,7 @@ export default function SubmissionDetailContainer({ role, submission }: Submissi
                                     <div className="flex items-center gap-2 text-label font-semibold text-muted-foreground tracking-wider uppercase">
                                         <Shield className="w-4 h-4" /> Manuscript Preview
                                     </div>
-                                    <div className="rounded-2xl border border-border/50 overflow-hidden shadow-vip-hover h-[60vh] sm:h-[75vh] lg:h-screen min-h-[420px] bg-muted/10 relative group">
+                                    <div className="rounded-2xl border border-border/50 overflow-hidden shadow-vip-hover h-[60vh] sm:h-[75vh] lg:h-screen min-h-105 bg-muted/10 relative group">
                                         <PdfViewer
                                             pdfUrl={getSecureUrl(submission.pdfUrl)}
                                             title={submission.title}

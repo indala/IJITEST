@@ -60,7 +60,7 @@ export function ManuscriptUploadDropzone({
                         />
                         <label
                             htmlFor="manuscript-upload"
-                            className={`flex flex-col items-center justify-center w-full min-h-[160px] border-2 border-dashed rounded-xl transition-all cursor-pointer shadow-sm relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
+                            className={`flex flex-col items-center justify-center w-full min-h-40 border-2 border-dashed rounded-xl transition-all cursor-pointer shadow-sm relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
                                 manuscriptFile
                                     ? "border-primary/50 bg-primary/5"
                                     : "border-border/50 bg-card hover:border-primary/30 hover:bg-primary/5"
@@ -71,7 +71,7 @@ export function ManuscriptUploadDropzone({
                                     <div className="w-12 h-12 bg-primary text-primary-foreground rounded-lg flex items-center justify-center mx-auto mb-3 shadow-md">
                                         <Check className="w-6 h-6" />
                                     </div>
-                                    <p className="font-semibold text-gray-900 truncate max-w-[200px]">{manuscriptFile.name}</p>
+                                    <p className="font-semibold text-gray-900 truncate max-w-50">{manuscriptFile.name}</p>
                                     <p className="text-label font-bold text-primary/60 uppercase mt-1">Ready to upload</p>
                                 </div>
                             ) : (
@@ -113,7 +113,7 @@ export function ManuscriptUploadDropzone({
                         />
                         <label
                             htmlFor="blinded-manuscript-upload"
-                            className={`flex flex-col items-center justify-center w-full min-h-[120px] border-2 border-dashed rounded-xl transition-all cursor-pointer shadow-sm relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
+                            className={`flex flex-col items-center justify-center w-full min-h-30 border-2 border-dashed rounded-xl transition-all cursor-pointer shadow-sm relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
                                 blindedFile
                                     ? "border-primary/50 bg-primary/5"
                                     : "border-border/50 bg-card hover:border-primary/30 hover:bg-primary/5"
@@ -124,7 +124,7 @@ export function ManuscriptUploadDropzone({
                                     <div className="w-10 h-10 bg-primary text-primary-foreground rounded-lg flex items-center justify-center mx-auto mb-2 shadow-md">
                                         <Check className="w-5 h-5" />
                                     </div>
-                                    <p className="font-semibold text-gray-900 truncate max-w-[200px]">{blindedFile.name}</p>
+                                    <p className="font-semibold text-gray-900 truncate max-w-50">{blindedFile.name}</p>
                                     <p className="text-label font-bold text-primary/60 uppercase mt-1">Ready to upload</p>
                                 </div>
                             ) : (

@@ -32,7 +32,7 @@ export default function PayPalPayment({
     const paypalAccount = "razh1977@gmail.com";
     const paypalDirectUrl = `https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=${encodeURIComponent(paypalAccount)}&item_name=${encodeURIComponent(`IJITEST Article Processing Charge - ${paperId}`)}&amount=${encodeURIComponent(usdAmount)}&currency_code=USD`;
 
-    const handleConfirm = async (e: React.FormEvent) => {
+    const handleConfirm = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!txId.trim() || txId.trim().length < 5) {
             toast.error("Invalid Transaction ID", {

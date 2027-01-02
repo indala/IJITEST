@@ -229,7 +229,7 @@
   .input-standard {
     @apply bg-muted/20 border-border/50 rounded-lg font-medium text-foreground transition-all focus-visible:ring-1 focus-visible:ring-primary/30;
     @apply text-[14px] sm:text-[14px] xl:text-[15px] 2xl:text-[16px];
-    @apply h-[40px] sm:h-[44px] xl:h-[44px] 2xl:h-[48px] px-[12px] sm:px-[16px] 2xl:px-[20px];
+    @apply h-10 sm:h-11 xl:h-11 2xl:h-12 px-3 sm:px-4 2xl:px-5;
   }
 
   /* Standardized Panel & Card Utilities */
@@ -372,37 +372,37 @@
   .badge-brand {
     @apply bg-primary/10 text-primary border border-primary/20 font-semibold rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   .badge-secondary {
     @apply bg-secondary/10 text-secondary border border-secondary/20 font-semibold rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   .badge-neutral {
     @apply bg-muted text-muted-foreground border border-border/50 font-medium rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   .badge-outline {
     @apply bg-transparent text-foreground/80 border border-border font-medium rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   .badge-success {
     @apply bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 font-semibold rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   .badge-warning {
     @apply bg-amber-500/10 text-amber-700 border border-amber-500/20 font-semibold rounded-md tracking-wider;
     @apply text-[11px] sm:text-[11px] md:text-[12px];
-    @apply px-[8px] py-[2px] sm:px-[10px] sm:py-[2px];
+    @apply px-2 py-0.5 sm:px-2.5 sm:py-0.5;
   }
 
   /* --------------------------------------------------------------------------
@@ -418,11 +418,11 @@
      -------------------------------------------------------------------------- */
   .section-vertical,
   .section-padding {
-    @apply py-[24px] sm:py-[32px] md:py-[40px] lg:py-[48px] xl:py-[56px] 2xl:py-[64px];
+    @apply py-6 sm:py-8 md:py-10 lg:py-12 xl:py-14 2xl:py-16;
   }
 
   .section-vertical-sm {
-    @apply py-[16px] sm:py-[24px] md:py-[32px] lg:py-[40px] 2xl:py-[48px];
+    @apply py-4 sm:py-6 md:py-8 lg:py-10 2xl:py-12;
   }
 
 
@@ -439,13 +439,13 @@
     @apply font-sans font-semibold tracking-normal whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:ring-offset-2;
     @apply flex items-center gap-1 relative;
     @apply text-[13px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px];
-    @apply px-[4px] lg:px-[6px] xl:px-[8px] 2xl:px-[12px];
+    @apply px-1 lg:px-1.5 xl:px-2 2xl:px-3;
   }
 
   /* Desktop Submenu / Dropdown Item */
   .nav-dropdown-item {
     @apply font-sans font-semibold tracking-normal transition-all duration-200 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:ring-offset-2;
-    @apply block py-[8px] 2xl:py-[10px] px-[16px] 2xl:px-[20px];
+    @apply block py-2 2xl:py-2.5 px-4 2xl:px-5;
     @apply text-[13px] xl:text-[14px] 2xl:text-[15px];
   }
 
@@ -457,7 +457,7 @@
   .nav-btn-action {
     @apply bg-primary rounded-lg hover:bg-primary/90 transition-all inline-flex items-center justify-center text-center cursor-pointer font-semibold shadow-xs whitespace-nowrap duration-300 no-underline text-white;
     @apply text-[12px] sm:text-[14px] lg:text-[12px] xl:text-[13px] 2xl:text-[14px];
-    @apply px-[12px] py-[6px] sm:px-[14px] sm:py-[7px] lg:px-[12px] lg:py-[6px] xl:px-[14px] xl:py-[7px] 2xl:px-[18px] 2xl:py-[8px];
+    @apply px-3 py-1.5 sm:px-3.5 sm:py-1.75 lg:px-3 lg:py-1.5 xl:px-3.5 xl:py-1.75 2xl:px-4.5 2xl:py-2;
   }
 
   /* Mobile Drawer Menu Links */
@@ -609,4 +609,30 @@ html {
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
+}
+
+/* Sonner Toaster: scale typography and spacing at 2xl (1536px+) */
+[data-sonner-toaster] {
+  @apply 2xl:w-100 2xl:font-sans;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  @apply 2xl:w-100 2xl:text-[15px] 2xl:gap-2;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title] {
+  @apply 2xl:text-[15px] 2xl:leading-[1.45];
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  @apply 2xl:text-[14px] 2xl:leading-[1.45];
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  @apply 2xl:text-[13px] 2xl:h-7;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon],
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] svg {
+  @apply 2xl:size-4.5;
 }

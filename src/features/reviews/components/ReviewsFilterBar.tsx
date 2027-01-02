@@ -49,7 +49,7 @@ export function ReviewsFilterBar({
                 </InputGroup>
             </div>
             <Select value={statusFilter} onValueChange={onStatusFilterChange}>
-                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-[200px]">
+                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-50">
                     <SelectValue placeholder="All Records" />
                 </SelectTrigger>
                 <SelectContent>

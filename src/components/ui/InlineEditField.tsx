@@ -95,7 +95,7 @@ export function InlineEditField({
                                     placeholder={placeholder}
                                     disabled={isPending}
                                     className={cn(
-                                        "w-full min-h-[120px] p-4 bg-background/50 border border-primary/20 rounded-xl font-medium transition-all focus:border-primary focus:ring-1 focus:ring-primary/20 text-body-sm resize-none",
+                                        "w-full min-h-30 p-4 bg-background/50 border border-primary/20 rounded-xl font-medium transition-all focus:border-primary focus:ring-1 focus:ring-primary/20 text-body-sm resize-none",
                                         error && "border-rose-500/50"
                                     )}
                                 />

@@ -107,7 +107,7 @@ export function ApplicationDetailReview({
                         <p className="mb-1 text-label font-semibold uppercase tracking-widest text-muted-foreground">
                             {application.type} application
                         </p>
-                        <h1 className="mb-2 break-words text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                        <h1 className="mb-2 wrap-break-word text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
                             {application.fullName}
                         </h1>
                         <a href={`mailto:${application.email}`} className="inline-flex items-center gap-2 text-body-sm font-medium text-primary hover:underline">
@@ -182,7 +182,7 @@ export function ApplicationDetailReview({
                         </CardHeader>
                         <CardContent className="p-0">
                             {application.cvUrl?.toLowerCase().includes(".pdf") ? (
-                                <div className="h-[65vh] min-h-[420px] w-full">
+                                <div className="h-[65vh] min-h-105 w-full">
                                     <PdfViewer
                                         pdfUrl={application.cvUrl}
                                         title={`CV document for ${application.fullName}`}
@@ -287,7 +287,7 @@ function ProfileField({ icon, label, value }: { icon: ReactNode; label: string; 
             <span className="mt-0.5 text-muted-foreground [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>
             <div className="min-w-0 space-y-1">
                 <p className="m-0 text-label font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-                <p className="m-0 break-words text-body-sm font-medium text-foreground">{value}</p>
+                <p className="m-0 wrap-break-word text-body-sm font-medium text-foreground">{value}</p>
             </div>
         </div>
     );

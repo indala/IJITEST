@@ -185,7 +185,7 @@ export default function AdminPdfUpload({ submissionId, currentUrl }: { submissio
                                     <FileText className="w-5 h-5" />
                                 </div>
                                 <div className="min-w-0 text-left">
-                                    <p className="text-xs font-bold text-foreground truncate max-w-[190px] sm:max-w-[240px]">
+                                    <p className="text-xs font-bold text-foreground truncate max-w-47.5 sm:max-w-60">
                                         {selectedFile.name}
                                     </p>
                                     <p className="text-[11px] text-emerald-700 font-medium font-mono">

@@ -54,10 +54,10 @@ export default function Navbar() {
                         <Link
                             href="/submit"
                             style={{ color: '#ffffff' }}
-                            className="nav-btn-action !text-white text-white hover:text-white flex items-center justify-center font-semibold shadow-xs no-underline"
+                            className="nav-btn-action text-white! hover:text-white flex items-center justify-center font-semibold shadow-xs no-underline"
                         >
-                            <span style={{ color: '#ffffff' }} className="hidden sm:inline text-white !text-white">Submit Manuscript</span>
-                            <span style={{ color: '#ffffff' }} className="sm:hidden text-white !text-white">Submit</span>
+                            <span style={{ color: '#ffffff' }} className="hidden sm:inline text-white">Submit Manuscript</span>
+                            <span style={{ color: '#ffffff' }} className="sm:hidden text-white">Submit</span>
                         </Link>
 
                         {/* Mobile menu button */}

@@ -104,7 +104,7 @@ export function CopyrightUpload({ submissionId, copyrightUrl }: CopyrightUploadP
                         />
                         <label
                             htmlFor="post-accept-copyright-upload"
-                            className={`flex flex-col items-center justify-center w-full min-h-[160px] border-2 border-dashed rounded-2xl transition-all cursor-pointer shadow-sm relative overflow-hidden ${
+                            className={`flex flex-col items-center justify-center w-full min-h-40 border-2 border-dashed rounded-2xl transition-all cursor-pointer shadow-sm relative overflow-hidden ${
                                 file
                                     ? 'border-emerald-500/50 bg-emerald-500/5'
                                     : 'border-primary/10 bg-card hover:border-primary/30 hover:bg-primary/2'
@@ -115,7 +115,7 @@ export function CopyrightUpload({ submissionId, copyrightUrl }: CopyrightUploadP
                                     <div className="w-12 h-12 bg-emerald-500 text-white rounded-xl flex items-center justify-center mx-auto mb-3 shadow-md">
                                         <FileText className="w-6 h-6" />
                                     </div>
-                                    <p className="font-semibold text-gray-900 truncate max-w-[280px]">{file.name}</p>
+                                    <p className="font-semibold text-gray-900 truncate max-w-70">{file.name}</p>
                                     <p className="text-label font-bold text-emerald-600/70 uppercase mt-1">Ready to upload ({(file.size / 1024).toFixed(0)} KB)</p>
                                 </div>
                             ) : (

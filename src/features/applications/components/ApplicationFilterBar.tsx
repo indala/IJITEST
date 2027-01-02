@@ -55,7 +55,7 @@ export function ApplicationFilterBar({
                 </InputGroup>
             </div>
             <Select value={role} onValueChange={(val) => onFilterChange({ role: val })}>
-                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-[150px]">
+                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-37.5">
                     <SelectValue placeholder="All Roles" />
                 </SelectTrigger>
                 <SelectContent>
@@ -65,7 +65,7 @@ export function ApplicationFilterBar({
                 </SelectContent>
             </Select>
             <Select value={status} onValueChange={(val) => onFilterChange({ status: val })}>
-                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-[150px]">
+                <SelectTrigger className="h-9 bg-card border-border/70 sm:w-37.5">
                     <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent>

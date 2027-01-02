@@ -61,7 +61,7 @@ export function NavbarLinks({ isScrolled }: NavbarLinksProps) {
                                     initial={{ opacity: 0 }}
                                     animate={{ opacity: 1 }}
                                     exit={{ opacity: 0 }}
-                                    className="absolute -bottom-1 left-0 right-0 h-[2px] bg-linear-to-r from-secondary to-secondary/40 rounded-full"
+                                    className="absolute -bottom-1 left-0 right-0 h-0.5 bg-linear-to-r from-secondary to-secondary/40 rounded-full"
                                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                                 />
                             )}
@@ -80,13 +80,13 @@ export function NavbarLinks({ isScrolled }: NavbarLinksProps) {
                                 transition={{ duration: 0.15, ease: "easeOut" }}
                                 className={`absolute top-[calc(100%-2px)] ${
                                     item.isMegaMenu
-                                        ? "left-1/2 -translate-x-1/2 w-[760px] xl:w-[820px] 2xl:w-[880px] max-w-[calc(100vw-2rem)] p-3.5"
+                                        ? "left-1/2 -translate-x-1/2 w-190 xl:w-205 2xl:w-220 max-w-[calc(100vw-2rem)] p-3.5"
                                         : isAlignRight
                                             ? "right-0 left-auto w-64 2xl:w-72 py-2"
-                                            : "left-0 xl:left-[-10px] w-64 2xl:w-72 py-2"
+                                            : "left-0 xl:-left-2.5 w-64 2xl:w-72 py-2"
                                 } bg-white/95 backdrop-blur-2xl border border-primary/10 rounded-2xl shadow-2xl z-50 overflow-hidden`}
                             >
-                                <div className="absolute top-0 left-0 w-full h-[2px] bg-linear-to-r from-secondary via-secondary/50 to-transparent" />
+                                <div className="absolute top-0 left-0 w-full h-0.5 bg-linear-to-r from-secondary via-secondary/50 to-transparent" />
 
                                 {item.isMegaMenu && item.columns ? (
                                     <div className={`grid ${item.columns.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-3 divide-x divide-primary/5`}>
