@@ -1,7 +1,7 @@
 import { 
   mysqlTable, int, mysqlEnum, varchar, timestamp, 
   text, index, uniqueIndex, unique, decimal, date, boolean, bigint,
-  primaryKey, json, double
+  json, double
 } from "drizzle-orm/mysql-core";
 import { relations } from "drizzle-orm";
 
@@ -75,7 +75,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     }),
     submissions: many(submissions),
     invitations: many(userInvitations),
-    assignedSubmissions: many(submissionEditors),
     reviewAssignments: many(reviewAssignments),
     receivedNotifications: many(notifications, { relationName: "recipient" }),
     createdNotifications: many(notifications, { relationName: "creator" }),
@@ -210,7 +209,6 @@ export const submissionsRelations = relations(submissions, ({ one, many }) => ({
     }),
     versions: many(submissionVersions),
     authors: many(submissionAuthors),
-    assignedEditors: many(submissionEditors),
     reviewAssignments: many(reviewAssignments),
     reviewerSuggestions: many(reviewerSuggestions),
     eventLogs: many(submissionEventLog),
@@ -352,27 +350,7 @@ export const submissionAuthorsRelations = relations(submissionAuthors, ({ one })
     }),
 }));
 
-// 🎖️ 8. SUBMISSION EDITORS (Many-to-Many Assignment)
-export const submissionEditors = mysqlTable("submission_editors", {
-    submissionId: int("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
-    editorId: varchar("editor_id", { length: 36 }).notNull().references(() => users.id),
-    assignedAt: timestamp("assigned_at").defaultNow(),
-}, (table) => [
-    primaryKey({ columns: [table.submissionId, table.editorId] }),
-]);
-
-export const submissionEditorsRelations = relations(submissionEditors, ({ one }) => ({
-    submission: one(submissions, {
-        fields: [submissionEditors.submissionId],
-        references: [submissions.id],
-    }),
-    editor: one(users, {
-        fields: [submissionEditors.editorId],
-        references: [users.id],
-    }),
-}));
-
-// 👥 8.5 REVIEWER SUGGESTIONS (Author Preferred & Opposed Reviewers - OJS Parity)
+// 👥 8. REVIEWER SUGGESTIONS (Author Preferred & Opposed Reviewers - OJS Parity)
 export const reviewerSuggestions = mysqlTable("reviewer_suggestions", {
     id: int("id").primaryKey().autoincrement().notNull(),
     submissionId: int("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),

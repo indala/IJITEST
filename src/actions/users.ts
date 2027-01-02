@@ -9,7 +9,6 @@ import {
     authAccounts,
     authSessions,
     reviewAssignments,
-    submissionEditors,
     reviews,
 } from "@/db/schema";
 import {
@@ -491,10 +490,7 @@ export async function deleteUser(id: string): Promise<ActionResponse> {
             // Also clean up any assignments where this user was the assigner
             await tx.delete(reviewAssignments).where(eq(reviewAssignments.assignedBy, id));
 
-            // 2. Remove editor assignments to submissions
-            await tx.delete(submissionEditors).where(eq(submissionEditors.editorId, id));
-
-            // 3. Delete user profile + user (cascade handles userProfiles, notifications, activityLogs)
+            // 2. Delete user profile + user (cascade handles userProfiles, notifications, activityLogs)
             await tx.delete(users).where(eq(users.id, id));
 
             photoToDelete = profile[0]?.photoUrl ?? null;

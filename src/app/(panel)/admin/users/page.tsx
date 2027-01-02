@@ -43,7 +43,7 @@ const UserItemCard = React.memo(({ user, currentUserId, isUpdatingRole, onDelete
     const isEditingSelf = currentUserId === String(user.id);
 
     return (
-        <Card className="border-border/70 shadow-2xs hover:border-primary/30 transition-all bg-card rounded-xl">
+        <Card className="min-w-0 border-border/70 shadow-2xs hover:border-primary/30 transition-all bg-card rounded-xl">
             <CardContent className="p-3.5 sm:p-4">
                 <div className="flex items-center gap-3 mb-3">
                     <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0 shadow-xs">
@@ -310,7 +310,7 @@ export default function UserManagement() {
             </header>
 
             {/* Users Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {filteredUsers.length === 0 ? (
                     <div className="col-span-full py-20 bg-card border border-dashed border-border/70 rounded-2xl flex flex-col items-center justify-center text-center space-y-2">
                         <Users className="w-10 h-10 text-muted-foreground/30 mb-2" />

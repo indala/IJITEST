@@ -7,7 +7,6 @@ import {
     submissions,
     submissionFiles,
     submissionVersions,
-    submissionEditors,
     users,
     userProfiles,
     payments,
@@ -15,7 +14,7 @@ import {
     activityLogs,
 } from "@/db/schema";
 import { type Submission } from "@/db/types";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { logSubmissionEvent } from "@/lib/event-log";
@@ -545,34 +544,31 @@ export async function submitPublicRevision(formData: FormData): Promise<ActionRe
             metadata: { version: txResult.nextVersion, paperId }
         });
 
-        // 4. Notify assigned editors and admin staff asynchronously
+        // 4. Notify editorial and admin staff asynchronously
         try {
-            const [adminUsers, assignedEd] = await Promise.all([
-                db.select({ id: users.id, email: users.email }).from(users).where(eq(users.role, 'admin')),
-                db.select({ editorId: submissionEditors.editorId }).from(submissionEditors).where(eq(submissionEditors.submissionId, submissionId!))
-            ]);
-
-            const recipientIds = new Set<string>();
-            adminUsers.forEach(a => recipientIds.add(a.id));
-            assignedEd.forEach(e => recipientIds.add(e.editorId));
+            const staffUsers = await db
+                .select({ id: users.id, email: users.email, role: users.role })
+                .from(users)
+                .where(inArray(users.role, ['admin', 'editor']));
 
             const authorName = verifyRes.data.authorName || "Author";
             const paperTitle = verifyRes.data.title || "Untitled Manuscript";
 
             await Promise.allSettled(
-                Array.from(recipientIds).map(userId =>
+                staffUsers.map(staff =>
                     createNotification({
-                        userId,
+                        userId: staff.id,
                         type: "submission_created",
                         priority: "high",
                         message: `Revision (v${txResult!.nextVersion}) submitted for manuscript ${paperId}: "${paperTitle}"`,
-                        actionLink: `/admin/submissions/${submissionId}`,
+                        actionLink: `/${staff.role === 'admin' ? 'admin' : 'editor'}/submissions/${submissionId}`,
                         metadata: { submissionId: submissionId!, paperId }
                     })
                 )
             );
 
-            // Send email to admin
+            // Send email to admin staff
+            const adminUsers = staffUsers.filter(s => s.role === 'admin');
             const template = await emailTemplates.resubmissionReceived(
                 authorName,
                 paperTitle,
