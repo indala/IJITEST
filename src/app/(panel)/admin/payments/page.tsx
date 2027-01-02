@@ -693,7 +693,7 @@ export default function PaymentManagement() {
                 </InputGroup>
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="h-9 px-3 bg-card border-border/70 rounded-lg shadow-2xs text-foreground min-w-[150px]">
+                        <SelectTrigger className="h-9 px-3 bg-card border-border/70 rounded-lg shadow-2xs text-foreground min-w-37.5">
                             <SelectValue placeholder="Global Status" />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-border/70 bg-card">

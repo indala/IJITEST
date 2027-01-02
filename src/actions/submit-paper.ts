@@ -45,7 +45,7 @@ const orcidSchema = z.string().trim().refine(value => !value || isValidOrcid(val
 
 const submissionSchema = z.object({
     authorName: z.string().min(2, "Author name is required").max(255, "Author name cannot exceed 255 characters"),
-    authorEmail: z.string().email("Invalid email address").max(255, "Email address cannot exceed 255 characters"),
+    authorEmail: z.email("Invalid email address").max(255, "Email address cannot exceed 255 characters"),
     authorPhone: z.string()
         .regex(phoneRegex, "Please enter a valid phone number (e.g., +91 9876543210)")
         .max(25, "Phone number cannot exceed 25 characters")
@@ -71,7 +71,7 @@ const submissionSchema = z.object({
 
 const coAuthorSchema = z.object({
     name: z.string().min(1).max(255),
-    email: z.string().email().max(255),
+    email: z.email().max(255),
     phone: z.string().max(25).optional().nullable().or(z.literal('')),
     designation: z.string().max(255).optional().nullable(),
     institution: z.string().max(500).optional().nullable(),

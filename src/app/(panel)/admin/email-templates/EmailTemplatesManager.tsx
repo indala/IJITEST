@@ -557,7 +557,7 @@ export default function EmailTemplatesManager() {
 
     return (
         <Card className="bg-white/60 backdrop-blur-xl border border-slate-200 shadow-xl rounded-2xl overflow-hidden">
-            <CardHeader className="p-6 sm:p-8 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100">
+            <CardHeader className="p-6 sm:p-8 bg-linear-to-r from-slate-50 to-white border-b border-slate-100">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5">
                         <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shadow-xs">
@@ -588,7 +588,7 @@ export default function EmailTemplatesManager() {
                                     <Undo2 className="w-3.5 h-3.5 mr-1" />
                                     <span className="hidden sm:inline">Undo</span>
                                 </Button>
-                                <div className="w-[1px] h-4 bg-slate-200 my-auto" />
+                                <div className="w-px h-4 bg-slate-200 my-auto" />
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -692,7 +692,7 @@ export default function EmailTemplatesManager() {
                         </div>
 
                         {/* Template List */}
-                        <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
+                        <div className="space-y-1.5 max-h-125 overflow-y-auto pr-1">
                             {filteredTemplates.length === 0 ? (
                                 <div className="p-6 text-center text-body-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
                                     No notification templates match your search.
@@ -813,7 +813,7 @@ export default function EmailTemplatesManager() {
 
                                         {/* Branded Email Canvas */}
                                         <div className="p-4 sm:p-8 flex justify-center">
-                                            <div className="w-full max-w-[560px] bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden text-left">
+                                            <div className="w-full max-w-140 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden text-left">
                                                 {/* Header Banner */}
                                                 <div className="p-6 sm:p-7 text-center border-b-2 border-slate-50">
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}

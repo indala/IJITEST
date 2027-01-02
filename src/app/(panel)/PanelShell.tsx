@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth-client';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sidebarItems, getFullHref } from '@/lib/navigation';
 import { updateUserLastActive } from '@/actions/users';
@@ -22,14 +22,26 @@ export function PanelShell({ children, session }: PanelShellProps) {
     const pathname = usePathname();
     const router = useRouter();
     const { data: clientSession, isPending } = authClient.useSession();
-    const status = isPending ? 'loading' : clientSession ? 'authenticated' : 'unauthenticated';
     const queryClient = useQueryClient();
+    const isRedirectingRef = useRef(false);
+    const hadClientSessionRef = useRef(false);
+
+    const status = isPending ? 'loading' : clientSession ? 'authenticated' : 'unauthenticated';
 
     useEffect(() => {
-        if (status === 'unauthenticated') {
+        if (clientSession?.user) {
+            hadClientSessionRef.current = true;
+            return;
+        }
+        if (
+            status === 'unauthenticated'
+            && (!session?.user || hadClientSessionRef.current)
+            && !isRedirectingRef.current
+        ) {
+            isRedirectingRef.current = true;
             router.replace('/login');
         }
-    }, [status, router]);
+    }, [clientSession, status, session?.user, router]);
 
     const clientUser = clientSession?.user && isUserRole(clientSession.user.role)
         ? { ...clientSession.user, role: clientSession.user.role }
@@ -65,9 +77,14 @@ export function PanelShell({ children, session }: PanelShellProps) {
     }));
 
     const handleLogout = async () => {
+        if (isRedirectingRef.current) return;
+        isRedirectingRef.current = true;
         queryClient.clear();
-        await authClient.signOut();
-        router.replace('/login');
+        try {
+            await authClient.signOut();
+        } finally {
+            router.replace('/login');
+        }
     };
 
     return (

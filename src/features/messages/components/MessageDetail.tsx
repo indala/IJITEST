@@ -51,7 +51,7 @@ export function MessageDetail({
                 </div>
                 <div className="space-y-1">
                     <h3 className="font-bold tracking-tight">select message</h3>
-                    <p className="text-muted-foreground leading-relaxed max-w-[180px]">
+                    <p className="text-muted-foreground leading-relaxed max-w-45">
                         choose a message to read its contents.
                     </p>
                 </div>
@@ -112,9 +112,9 @@ export function MessageDetail({
                             <User className="w-4.5 h-4.5 text-muted-foreground/30" />
                         </div>
                         <div className="space-y-0.5 min-w-0">
-                            <h2 className="font-bold tracking-tight leading-none lowercase truncate max-w-[150px] sm:max-w-[250px]">{message.name}</h2>
+                            <h2 className="font-bold tracking-tight leading-none lowercase truncate max-w-37.5 sm:max-w-62.5">{message.name}</h2>
                             <div className="flex flex-col gap-0.5 pt-0.5">
-                                <a href={`mailto:${message.email}`} className="text-caption text-muted-foreground hover:text-primary flex items-center gap-1.5 transition-colors truncate max-w-[200px] sm:max-w-[300px]">
+                                <a href={`mailto:${message.email}`} className="text-caption text-muted-foreground hover:text-primary flex items-center gap-1.5 transition-colors truncate max-w-50 sm:max-w-75">
                                     <Mail className="w-2.5 h-2.5 opacity-60 shrink-0" />
                                     {message.email}
                                 </a>
@@ -226,7 +226,7 @@ export function MessageDetail({
                         placeholder="write your reply here..."
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        className="min-h-[80px] p-3 bg-muted/5 border-border focus:border-primary/50 text-body-sm resize-none rounded-xl transition-all"
+                        className="min-h-20 p-3 bg-muted/5 border-border focus:border-primary/50 text-body-sm resize-none rounded-xl transition-all"
                     />
                     <div className="flex justify-end">
                         <Button 

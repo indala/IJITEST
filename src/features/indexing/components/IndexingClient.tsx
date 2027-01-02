@@ -98,7 +98,7 @@ export default function IndexingClient({ settings }: IndexingClientProps) {
                                     </div>
 
                                     <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between">
-                                        <span className="text-meta text-primary/70 font-semibold truncate max-w-[180px]">
+                                        <span className="text-meta text-primary/70 font-semibold truncate max-w-45">
                                             {agency.identifier}
                                         </span>
                                         {agency.link ? (

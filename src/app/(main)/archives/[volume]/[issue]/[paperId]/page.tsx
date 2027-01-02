@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getPaperById, getPublishedPapers, getRelatedArticles, getPublishedArchiveReferences } from "@/actions/archives";
 import PageHeader from "@/components/layout/PageHeader";
 import PaperDetailClient from "@/features/archives/components/PaperDetailClient";
@@ -177,7 +178,15 @@ export async function generateMetadata({ params }: { params: Promise<PaperDetail
     };
 }
 
-export default async function PaperDetailPage({ params }: { params: Promise<PaperDetailParams> }) {
+export default function PaperDetailPage({ params }: { params: Promise<PaperDetailParams> }) {
+    return (
+        <Suspense fallback={<div className="bg-background min-h-screen pb-8 p-10 text-center text-sm text-muted-foreground animate-pulse">Loading paper...</div>}>
+            <PaperDetailContent params={params} />
+        </Suspense>
+    );
+}
+
+async function PaperDetailContent({ params }: { params: Promise<PaperDetailParams> }) {
     await connection();
     const { volume, issue, paperId } = await params;
 

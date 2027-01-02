@@ -136,7 +136,7 @@ function HomeIndexingStrip() {
                             </div>
 
                             <div className="pt-2 border-t border-border/40 flex items-center justify-between text-body-sm">
-                                <span className={`font-medium truncate max-w-[120px] ${agency.isVerified ? 'text-emerald-700 font-semibold' : 'text-muted-foreground'} `}>
+                                <span className={`font-medium truncate max-w-30 ${agency.isVerified ? 'text-emerald-700 font-semibold' : 'text-muted-foreground'} `}>
                                     {agency.status}
                                 </span>
                                 {agency.link && (

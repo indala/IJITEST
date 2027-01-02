@@ -90,7 +90,7 @@ export function RequestResubmissionModal({ submissionId, paperId, paperTitle }: 
                                         value={comments}
                                         onChange={(e) => setComments(e.target.value)}
                                         placeholder="Describe the required revisions, specific sections to address, formatting issues, missing references, etc."
-                                        className="min-h-[150px] text-body-sm resize-none rounded-xl border-border/60 focus:border-primary/40"
+                                        className="min-h-37.5 text-body-sm resize-none rounded-xl border-border/60 focus:border-primary/40"
                                     />
                                     <p className="text-caption text-muted-foreground">{comments.length} characters (min. 20)</p>
                                 </div>

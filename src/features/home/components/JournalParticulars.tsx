@@ -45,7 +45,7 @@ export const JournalParticulars = ({ settings, variant = 'sidebar' }: JournalPar
                                 {particulars.slice(0, Math.ceil(particulars.length / 2)).map((item, idx) => (
                                     <div key={idx} className="flex items-start justify-between p-2.5 sm:p-3 hover:bg-primary/5 transition-colors gap-3">
                                         <span className="text-label text-primary/80 font-semibold w-5/12 shrink-0">{item.label}</span>
-                                        <span className="text-foreground font-medium w-7/12 pl-3 border-l border-border/50 break-words leading-relaxed">{item.value || '—'}</span>
+                                        <span className="text-foreground font-medium w-7/12 pl-3 border-l border-border/50 wrap-break-word leading-relaxed">{item.value || '—'}</span>
                                     </div>
                                 ))}
                             </div>
@@ -53,7 +53,7 @@ export const JournalParticulars = ({ settings, variant = 'sidebar' }: JournalPar
                                 {particulars.slice(Math.ceil(particulars.length / 2)).map((item, idx) => (
                                     <div key={idx} className="flex items-start justify-between p-2.5 sm:p-3 hover:bg-primary/5 transition-colors gap-3">
                                         <span className="text-label text-primary/80 font-semibold w-5/12 shrink-0">{item.label}</span>
-                                        <span className="text-foreground font-medium w-7/12 pl-3 border-l border-border/50 break-words leading-relaxed">{item.value || '—'}</span>
+                                        <span className="text-foreground font-medium w-7/12 pl-3 border-l border-border/50 wrap-break-word leading-relaxed">{item.value || '—'}</span>
                                     </div>
                                 ))}
                             </div>
@@ -62,7 +62,7 @@ export const JournalParticulars = ({ settings, variant = 'sidebar' }: JournalPar
                         particulars.map((item, idx) => (
                             <div key={idx} className="flex items-start justify-between p-2.5 sm:p-3 hover:bg-primary/5 transition-colors gap-2.5">
                                 <span className="text-label text-primary/80 font-semibold w-5/12 shrink-0">{item.label}</span>
-                                <span className="text-foreground font-medium w-7/12 pl-2.5 border-l border-border/50 break-words leading-relaxed">{item.value || '—'}</span>
+                                <span className="text-foreground font-medium w-7/12 pl-2.5 border-l border-border/50 wrap-break-word leading-relaxed">{item.value || '—'}</span>
                             </div>
                         ))
                     )}

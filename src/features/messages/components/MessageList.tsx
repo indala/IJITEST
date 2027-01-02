@@ -104,7 +104,7 @@ export function MessageList({
         return (
             <div className="h-full flex flex-col items-center justify-center p-8 text-center opacity-40">
                 <h3 className="font-bold mb-1 lowercase">no messages</h3>
-                <p className="lowercase max-w-[150px]">
+                <p className="lowercase max-w-37.5">
                     no records found matching your selection.
                 </p>
             </div>

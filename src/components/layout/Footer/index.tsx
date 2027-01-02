@@ -89,7 +89,7 @@ export default async function Footer() {
                             <li><Link href="/payment" className="hover:text-rose-300 transition-colors">Pay APC Online</Link></li>
                             <li><Link href="/apc-fees" className="hover:text-rose-300 transition-colors">Publication Fees</Link></li>
                             <li><Link href="/join-us" className="hover:text-rose-300 transition-colors">Join as a Reviewer</Link></li>
-                            <li><Link href="/login" className="hover:text-rose-300 transition-colors">Portal Login</Link></li>
+                            <li><Link href="/login" prefetch={false} className="hover:text-rose-300 transition-colors">Portal Login</Link></li>
                         </ul>
                     </div>
 

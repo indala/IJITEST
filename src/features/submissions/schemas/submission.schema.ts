@@ -8,7 +8,7 @@ const orcidSchema = z.string().trim().refine(value => !value || isValidOrcid(val
 
 export const coAuthorSchema = z.object({
     name: z.string().min(2, "Name required"),
-    email: z.string().email("Invalid email"),
+    email: z.email("Invalid email"),
     phone: z.string().regex(phoneRegex, "Invalid phone number").optional().nullable().or(z.literal('')),
     designation: z.string().min(2, "Designation required"),
     institution: z.string().min(2, "Institution required"),
@@ -20,7 +20,7 @@ export const reviewerSuggestionSchema = z.object({
     type: z.enum(['suggested', 'opposed']),
     givenName: z.string().min(1, "First / Given name required"),
     familyName: z.string().optional().or(z.literal('')),
-    email: z.string().email("Valid email required"),
+    email: z.email("Valid email required"),
     orcidId: z.string().optional().or(z.literal('')),
     affiliation: z.string().optional().or(z.literal('')),
     suggestionReason: z.string().optional().or(z.literal('')),
@@ -30,7 +30,7 @@ export const formSchema = z.object({
     title: z.string().min(10, "Title must be at least 10 characters"),
     sectionId: z.union([z.string(), z.number()]).optional().nullable(),
     authorName: z.string().min(2, "Author name must be at least 2 characters"),
-    authorEmail: z.string().email("Invalid email address"),
+    authorEmail: z.email("Invalid email address"),
     authorPhone: z.string().regex(phoneRegex, "Invalid phone number (e.g., +91 9876543210)").optional().nullable().or(z.literal('')),
     authorDesignation: z.string().min(2, "Designation required"),
     affiliation: z.string().min(2, "Affiliation must be at least 2 characters"),
@@ -61,13 +61,13 @@ export const resubmissionCommentsSchema = z.string()
 export const retractionSchema = z.object({
     submissionId: submissionIdSchema,
     reason: z.string().trim().min(1, "A formal retraction rationale is required").max(10000),
-    noticeUrl: z.string().trim().url("Notice URL must be valid").optional().or(z.literal("")),
+    noticeUrl: z.url("Notice URL must be valid").trim().optional().or(z.literal("")),
 });
 
 export const corrigendumSchema = z.object({
     submissionId: submissionIdSchema,
     amendmentDetails: z.string().trim().min(1, "Amendment details are required").max(10000),
-    noticeUrl: z.string().trim().url("Notice URL must be valid").optional().or(z.literal("")),
+    noticeUrl: z.url("Notice URL must be valid").trim().optional().or(z.literal("")),
 });
 
 /**

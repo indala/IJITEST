@@ -62,7 +62,7 @@ export function AuthorDetailsFields({ form, sections }: AuthorDetailsFieldsProps
                                 </FormControl>
                                 <SelectContent 
                                     align="start" 
-                                    className="w-[var(--radix-select-trigger-width)] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]"
+                                    className="w-(--radix-select-trigger-width) min-w-(--radix-select-trigger-width) max-w-[calc(100vw-2rem)]"
                                 >
                                     {sections.map((sec) => (
                                         <SelectItem 
@@ -75,7 +75,7 @@ export function AuthorDetailsFields({ form, sections }: AuthorDetailsFieldsProps
                                                     {sec.title}
                                                 </span>
                                                 {sec.policy && (
-                                                    <p className="text-caption text-muted-foreground whitespace-normal break-words leading-relaxed mt-1">
+                                                    <p className="text-caption text-muted-foreground whitespace-normal wrap-break-word leading-relaxed mt-1">
                                                         {sec.policy}
                                                     </p>
                                                 )}
@@ -262,7 +262,7 @@ export function AuthorDetailsFields({ form, sections }: AuthorDetailsFieldsProps
                         <FormControl>
                             <Textarea
                                 placeholder="Summarize your research paper here..."
-                                className="bg-muted/20 border-border/50 rounded-lg font-medium text-foreground p-4 resize-none min-h-[150px] text-body-sm focus-visible:ring-1 focus-visible:ring-primary/30 transition-all leading-relaxed"
+                                className="bg-muted/20 border-border/50 rounded-lg font-medium text-foreground p-4 resize-none min-h-37.5 text-body-sm focus-visible:ring-1 focus-visible:ring-primary/30 transition-all leading-relaxed"
                                 {...field}
                                 value={field.value ?? ""}
                             />

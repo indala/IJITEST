@@ -213,7 +213,7 @@ async function ReviewerMySubmissionsSection() {
                                 {paper.status}
                             </Badge>
                         </div>
-                        <h3 className="font-semibold text-foreground line-clamp-2 group-hover:text-primary transition-colors min-h-[2.5rem]">{paper.title}</h3>
+                        <h3 className="font-semibold text-foreground line-clamp-2 group-hover:text-primary transition-colors min-h-10">{paper.title}</h3>
                         <div className="flex items-center justify-between text-caption text-muted-foreground pt-2.5 border-t border-border/70">
                             <span className="flex items-center gap-1.5 font-medium"><Clock className="w-3.5 h-3.5 opacity-60" /> {paper.submittedAt ? new Date(paper.submittedAt).toLocaleDateString() : 'N/A'}</span>
                             <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-primary hover:bg-primary/10 rounded-md font-semibold">

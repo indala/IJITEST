@@ -151,11 +151,11 @@ const SubmissionDesktopRow = React.memo(({ sub, role, hasActions }: { sub: Submi
         </TableCell>
         <TableCell className="px-3.5 py-3 whitespace-normal">
             <div className="min-w-0 space-y-1">
-                <h4 className="font-medium text-foreground leading-snug group-hover:text-primary transition-colors wrap-break-word break-words">
+                <h4 className="font-medium text-foreground leading-snug group-hover:text-primary transition-colors wrap-break-word wrap-break-word">
                     {sub.title}
                 </h4>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta">
-                    <span className="flex min-w-0 items-center gap-1.5 break-words">
+                    <span className="flex min-w-0 items-center gap-1.5 wrap-break-word">
                         <User className="w-3.5 h-3.5 text-primary" /> {sub.authorName}
                     </span>
                     <span className="flex items-center gap-1.5">

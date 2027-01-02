@@ -171,7 +171,7 @@ export default function AnnouncementsManager() {
         }
     };
 
-    const handleSave = async (e: React.FormEvent) => {
+    const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!title.trim()) {
             toast.error("Announcement title is required");
@@ -345,7 +345,7 @@ export default function AnnouncementsManager() {
                                 <div className="flex flex-col md:flex-row items-start">
                                     {/* Thumbnail if image exists */}
                                     {item.imageUrl && (
-                                        <div className="relative w-full md:w-48 h-36 md:h-full min-h-[140px] bg-muted shrink-0">
+                                        <div className="relative w-full md:w-48 h-36 md:h-full min-h-35 bg-muted shrink-0">
                                             <Image
                                                 src={item.imageUrl}
                                                 alt={item.imageAltText || item.title}

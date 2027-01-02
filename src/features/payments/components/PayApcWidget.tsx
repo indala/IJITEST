@@ -17,7 +17,7 @@ export default function PayApcWidget() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const handlePay = async (e: React.FormEvent) => {
+    const handlePay = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         const cleanId = paperId.trim();
         const cleanEmail = email.trim();

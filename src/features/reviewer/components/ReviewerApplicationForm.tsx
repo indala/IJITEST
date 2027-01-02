@@ -78,7 +78,7 @@ function FileInput({
                     </div>
 
                     <div className="space-y-1">
-                        <p className={`font-semibold truncate max-w-[200px] ${value ? 'text-primary' : 'text-foreground'} `}>
+                        <p className={`font-semibold truncate max-w-50 ${value ? 'text-primary' : 'text-foreground'} `}>
                             {value ? value.name : `Select ${label}`}
                         </p>
                         <p className="text-badge text-muted-foreground/60">
@@ -196,7 +196,7 @@ export default function ReviewerApplicationForm() {
         }));
     }, []);
 
-    const addCustomInterest = useCallback((e?: React.FormEvent) => {
+    const addCustomInterest = useCallback((e?: React.SyntheticEvent) => {
         e?.preventDefault();
         const trimmed = customInterest.trim();
         if (trimmed) {
@@ -280,7 +280,7 @@ export default function ReviewerApplicationForm() {
     }
 
     return (
-        <div className="bg-card border border-border/50 rounded-xl shadow-sm transition-all flex flex-col min-h-[550px] overflow-hidden">
+        <div className="bg-card border border-border/50 rounded-xl shadow-sm transition-all flex flex-col min-h-137.5 overflow-hidden">
             {/* Header Stepper */}
             <div className="bg-primary p-6 text-white relative">
                 <div className="flex flex-col items-center">

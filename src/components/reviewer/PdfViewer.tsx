@@ -31,7 +31,7 @@ export function PdfViewer({ pdfUrl, title }: PdfViewerProps) {
     // Mobile View: Mobile browsers block inline PDF iframes. Render a dedicated, native-friendly view card.
     if (isMobile) {
         return (
-            <div className="w-full h-full min-h-[380px] bg-card rounded-xl border border-border/70 p-4 sm:p-6 flex flex-col justify-between items-center text-center">
+            <div className="w-full h-full min-h-95 bg-card rounded-xl border border-border/70 p-4 sm:p-6 flex flex-col justify-between items-center text-center">
                 <div className="w-full flex items-center justify-between pb-3 border-b border-border/60 text-meta">
                     <span className="flex items-center gap-1.5 text-primary font-semibold">
                         <FileText className="w-3.5 h-3.5" /> Manuscript PDF
@@ -96,7 +96,7 @@ export function PdfViewer({ pdfUrl, title }: PdfViewerProps) {
             <div className="h-9 px-3.5 bg-muted/40 border-b border-border/60 flex items-center justify-between text-meta select-none shrink-0">
                 <div className="flex items-center gap-2 text-primary font-medium">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span className="truncate max-w-[280px] lg:max-w-md">{title || "Manuscript Preview"}</span>
+                    <span className="truncate max-w-70 lg:max-w-md">{title || "Manuscript Preview"}</span>
                 </div>
                 <div className="flex items-center gap-2">
                     <button

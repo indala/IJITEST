@@ -16,7 +16,7 @@ export function NavbarBrand({ shortName, isScrolled }: NavbarBrandProps) {
                         alt={`${shortName} Logo`}
                         width={200}
                         height={96}
-                        priority
+                        preload
                         style={{ width: 'auto', height: '100%' }}
                         className="object-contain transition-all duration-300 group-hover:scale-105 drop-shadow-xs"
                     />

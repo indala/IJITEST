@@ -17,7 +17,7 @@ export default function PublisherSection({ settings, embedded = false }: Publish
             : "section-vertical bg-background relative overflow-hidden border-t border-primary/5 my-2"
         }>
             {!embedded && (
-                <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[100px] -translate-y-1/2 pointer-events-none animate-pulse" />
+                <div className="absolute top-0 left-1/4 w-125 h-125 bg-primary/5 rounded-full blur-[100px] -translate-y-1/2 pointer-events-none animate-pulse" />
             )}
 
             <div className={embedded
@@ -40,7 +40,7 @@ export default function PublisherSection({ settings, embedded = false }: Publish
                             </div>
                         </div>
                         <Link href="/guidelines" className="font-semibold text-primary hover:text-secondary flex items-center gap-2 transition-all">
-                            <span className="h-[2px] w-5 bg-secondary" />
+                            <span className="h-0.5 w-5 bg-secondary" />
                             Author Submission Guidelines
                         </Link>
                     </div>

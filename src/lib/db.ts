@@ -21,7 +21,8 @@ const poolOptions = {
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
     idleTimeout: 3000, // Shortened to 3 seconds to release idle sockets immediately on Hostinger
-    connectTimeout: 20000 // Increased for remote stability
+    connectTimeout: 20000, // Increased for remote stability
+    allowPublicKeyRetrieval: process.env.NODE_ENV === 'development',
 };
 
 /**

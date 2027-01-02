@@ -184,7 +184,7 @@ export function LiveChatContent() {
   }, [selectedUser, scrollToBottom, setActiveChatPartnerId, clearUnreadCount]);
 
   // Send Message implementation
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = (e: React.SyntheticEvent) => {
     e.preventDefault();
     if (!selectedUser || !newMessage.trim() || !currentUserId) return;
 
@@ -495,7 +495,7 @@ export function LiveChatContent() {
                 }}
                 placeholder="Type your message here... (Enter to send)"
                 rows={1}
-                className="flex-1 bg-slate-950/20 border border-white/5 rounded-xl px-4 py-2 text-caption placeholder:text-muted-foreground/40 resize-none min-h-[38px] max-h-[80px] focus:outline-hidden focus:ring-1 focus:ring-primary/30 transition-all text-foreground"
+                className="flex-1 bg-slate-950/20 border border-white/5 rounded-xl px-4 py-2 text-caption placeholder:text-muted-foreground/40 resize-none min-h-9.5 max-h-20 focus:outline-hidden focus:ring-1 focus:ring-primary/30 transition-all text-foreground"
               />
               <Button
                 type="submit"
